@@ -21,6 +21,7 @@ from django.core.exceptions import ImproperlyConfigured
 from django.db import transaction
 from django.utils import timezone
 
+from clientes.tenancy import usa_configuracao_do_ambiente
 from core.secure_storage import decrypt_text
 
 from .models import Conta, ConversaWhatsApp, MensagemWhatsApp, WhatsAppConfiguration
@@ -100,6 +101,9 @@ def credenciais():
     if config:
         # Conexão desativada: não usa as variáveis de ambiente como reserva.
         return Credenciais(verify_token=config.verify_token, config=config)
+    if not usa_configuracao_do_ambiente():
+        # Só o escritório inicial usa o número de WhatsApp das variáveis de ambiente.
+        return Credenciais()
     return Credenciais(
         phone_number_id=getattr(settings, "WHATSAPP_PHONE_ID", ""),
         access_token=getattr(settings, "WHATSAPP_ACCESS_TOKEN", ""),
@@ -724,7 +728,11 @@ def responder_automaticamente(conversa, entrada):
             _transferir(conversa, cred, mensagem_cliente=False)
         return mensagem
 
-    if getattr(settings, "AI_API_URL", "") and getattr(settings, "AI_API_KEY", ""):
+    if (
+        usa_configuracao_do_ambiente()
+        and getattr(settings, "AI_API_URL", "")
+        and getattr(settings, "AI_API_KEY", "")
+    ):
         qualificacao = dict(conversa.conta.qualificacao, tipo_pessoa=conversa.conta.tipo_pessoa)
         resposta = responder_com_ia(entrada.texto, qualificacao, conversa.nome_exibicao)
         return enviar_texto(conversa, resposta, gerada_por_ia=True, cred=cred)

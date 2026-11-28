@@ -1,6 +1,9 @@
 import os
 from pathlib import Path
 
+import logging
+from urllib.parse import urlsplit, urlunsplit
+
 import dj_database_url
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
@@ -21,16 +24,35 @@ render_host = os.getenv("RENDER_EXTERNAL_HOSTNAME")
 if render_host:
     ALLOWED_HOSTS.append(render_host)
 
-INSTALLED_APPS = [
-    "django.contrib.admin",
-    "django.contrib.auth",
+# Multiescritório: cada escritório tem um schema próprio no Postgres, escolhido pelo
+# domínio da requisição (escritorio1.seudominio.com.br). ERP_DOMINIO_BASE libera todos
+# os subdomínios desse domínio, por exemplo "seudominio.com.br".
+ERP_DOMINIO_BASE = os.getenv("ERP_DOMINIO_BASE", "").strip().lstrip(".").lower()
+if ERP_DOMINIO_BASE:
+    ALLOWED_HOSTS += [ERP_DOMINIO_BASE, f".{ERP_DOMINIO_BASE}"]
+
+# Apps do schema público: cadastro de escritórios e domínios.
+SHARED_APPS = [
+    "django_tenants",
+    "clientes",
     "django.contrib.contenttypes",
+    "django.contrib.auth",
+    "django.contrib.admin",
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "django.contrib.humanize",
     "corsheaders",
     "rest_framework",
+]
+
+# Apps de cada escritório: todos os dados do ERP, inclusive usuários e permissões.
+TENANT_APPS = [
+    "django.contrib.contenttypes",
+    "django.contrib.auth",
+    "django.contrib.admin",
+    "django.contrib.sessions",
+    "django.contrib.messages",
     "core",
     "crm.apps.CrmConfig",
     "financeiro",
@@ -39,7 +61,16 @@ INSTALLED_APPS = [
     "juridico.apps.JuridicoConfig",
 ]
 
+INSTALLED_APPS = SHARED_APPS + [app for app in TENANT_APPS if app not in SHARED_APPS]
+
+TENANT_MODEL = "clientes.Escritorio"
+TENANT_DOMAIN_MODEL = "clientes.Dominio"
+PUBLIC_SCHEMA_URLCONF = "clientes.public_urls"
+DATABASE_ROUTERS = ("django_tenants.routers.TenantSyncRouter",)
+
 MIDDLEWARE = [
+    # Precisa ser o primeiro: escolhe o schema do escritório antes de tudo.
+    "django_tenants.middleware.main.TenantMainMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
@@ -75,11 +106,35 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "erp_vity_adv.wsgi.application"
 
+
+
+def _sem_pooler_do_neon(url):
+    """Troca o host "-pooler" do Neon pelo host de conexão direta.
+
+    O pooler do Neon (PgBouncer em modo transação) não preserva o `SET search_path`
+    entre transações. Com um schema por escritório, uma consulta poderia rodar no
+    schema de outro escritório. Por isso o sistema sempre usa a conexão direta.
+    """
+    partes = urlsplit(url)
+    host = partes.hostname or ""
+    if "-pooler." not in host:
+        return url
+    netloc = partes.netloc.replace(host, host.replace("-pooler.", ".", 1), 1)
+    logging.getLogger(__name__).warning(
+        "DATABASE_URL usa o pooler do Neon; usando a conexão direta "
+        "(necessária para o modo multiescritório)."
+    )
+    return urlunsplit(partes._replace(netloc=netloc))
+
+
+DB_ENGINE = "django_tenants.postgresql_backend"
+
 database_url = os.getenv("DATABASE_URL")
 if database_url:
     DATABASES = {
         "default": dj_database_url.parse(
-            database_url,
+            _sem_pooler_do_neon(database_url),
+            engine=DB_ENGINE,
             conn_max_age=600,
             conn_health_checks=True,
             ssl_require=not DEBUG,
@@ -93,7 +148,7 @@ elif not DEBUG:
 else:
     DATABASES = {
         "default": {
-            "ENGINE": "django.db.backends.postgresql",
+            "ENGINE": DB_ENGINE,
             "NAME": os.getenv("DB_NAME", "erp_vity_adv"),
             "USER": os.getenv("DB_USER", "postgres"),
             "PASSWORD": os.getenv("DB_PASSWORD", "postgres"),
@@ -223,6 +278,18 @@ if EMAIL_USE_TLS and EMAIL_USE_SSL:
     raise ValueError("Configure apenas um entre EMAIL_USE_TLS e EMAIL_USE_SSL.")
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# Cache e arquivos enviados separados por escritório.
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "KEY_FUNCTION": "django_tenants.cache.make_key",
+        "REVERSE_KEY_FUNCTION": "django_tenants.cache.reverse_key",
+    }
+}
+STORAGES["default"]["BACKEND"] = "django_tenants.files.storage.TenantFileSystemStorage"
+
+TEST_RUNNER = "clientes.test_runner.EscritorioTestRunner"
 
 # Erros vão para o console: no Render aparecem em Logs (sem isso, o 500 não deixa rastro).
 LOGGING = {

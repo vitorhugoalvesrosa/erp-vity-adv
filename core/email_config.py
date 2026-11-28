@@ -5,6 +5,7 @@ from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.core.mail import get_connection
 
+from clientes.tenancy import usa_configuracao_do_ambiente
 from core.models import SMTPConfiguration
 from core.secure_storage import decrypt_text
 
@@ -49,6 +50,18 @@ def get_smtp_settings():
             timeout=configuration.timeout,
         )
 
+    if not usa_configuracao_do_ambiente():
+        # Escritório sem SMTP próprio: não envia pelo SMTP do escritório inicial.
+        return SMTPSettings(
+            host="",
+            port=settings.EMAIL_PORT,
+            username="",
+            password="",
+            from_email="",
+            use_tls=settings.EMAIL_USE_TLS,
+            use_ssl=settings.EMAIL_USE_SSL,
+            timeout=settings.EMAIL_TIMEOUT,
+        )
     return SMTPSettings(
         host=settings.EMAIL_HOST,
         port=settings.EMAIL_PORT,
