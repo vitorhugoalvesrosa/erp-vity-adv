@@ -1,14 +1,23 @@
-<aside class="help-drawer" id="help-drawer" aria-labelledby="help-title" hidden data-ask-url="{% url 'ajuda-perguntar' %}" data-clear-url="{% url 'ajuda-limpar' %}">
+<button class="vity-launcher" type="button" data-help-open aria-controls="help-drawer" aria-expanded="false" aria-label="Abrir a vity.IA, assistente do sistema">
+    <svg class="icon vity-launcher-open" aria-hidden="true"><use href="#icon-vity"></use></svg>
+    <svg class="icon vity-launcher-close" aria-hidden="true"><use href="#icon-chevron-down"></use></svg>
+    <span class="vity-launcher-label">vity.IA</span>
+</button>
+
+<aside class="help-drawer vity-window" id="help-drawer" aria-labelledby="help-title" hidden data-ask-url="{% url 'ajuda-perguntar' %}" data-clear-url="{% url 'ajuda-limpar' %}">
     <header class="help-head">
+        <span class="vity-avatar" aria-hidden="true"><svg class="icon"><use href="#icon-vity"></use></svg></span>
         <div>
-            <h2 id="help-title">Ajuda</h2>
-            <p>Pergunte como fazer algo no sistema.</p>
+            <h2 id="help-title">vity.IA</h2>
+            <p>Assistente do sistema · tire dúvidas de uso</p>
         </div>
-        <button class="icon-button" type="button" data-help-close aria-label="Fechar ajuda">×</button>
+        <button class="icon-button" type="button" data-help-close aria-label="Minimizar a vity.IA">
+            <svg class="icon" aria-hidden="true"><use href="#icon-chevron-down"></use></svg>
+        </button>
     </header>
     <div class="help-log" id="help-log" aria-live="polite">
         <div class="help-welcome" data-help-welcome>
-            <p>Olá! Posso explicar onde fica cada tela e como usar os recursos.</p>
+            <div class="help-msg help-msg-bot"><p>Olá! Eu sou a <strong>vity.IA</strong>. Posso explicar onde fica cada tela e como usar os recursos do sistema. Como posso ajudar?</p></div>
             <div class="help-suggestions">
                 <button class="chip" type="button" data-help-suggestion>Como cadastro um cliente?</button>
                 <button class="chip" type="button" data-help-suggestion>Como gero a procuração?</button>
@@ -21,8 +30,10 @@
         {% csrf_token %}
         <div class="help-error message error" role="alert" data-help-error hidden></div>
         <div class="help-input">
-            <textarea class="form-control" name="pergunta" rows="2" maxlength="1000" placeholder="Ex.: como marco uma publicação como tratada?" aria-label="Sua dúvida" required></textarea>
-            <button class="button" type="submit">Perguntar</button>
+            <textarea class="form-control" name="pergunta" rows="1" maxlength="1000" placeholder="Escreva sua dúvida…" aria-label="Sua dúvida para a vity.IA" required></textarea>
+            <button class="button vity-send" type="submit" aria-label="Enviar pergunta">
+                <svg class="icon" aria-hidden="true"><use href="#icon-send"></use></svg>
+            </button>
         </div>
         <div class="help-foot">
             <a class="text-link" href="{% url 'ajuda' %}">Ver todos os artigos</a>
@@ -41,18 +52,36 @@
         const errorBox = form.querySelector("[data-help-error]");
         const csrf = form.querySelector("input[name=csrfmiddlewaretoken]").value;
         const openers = document.querySelectorAll("[data-help-open]");
+        const launcher = document.querySelector(".vity-launcher");
+        const KEY_LOG = "vity-ia-conversa";
+        const KEY_OPEN = "vity-ia-aberta";
+        const store = {
+            get: (k) => { try { return window.sessionStorage.getItem(k); } catch (e) { return null; } },
+            set: (k, v) => { try { window.sessionStorage.setItem(k, v); } catch (e) {} },
+            del: (k) => { try { window.sessionStorage.removeItem(k); } catch (e) {} },
+        };
+        const welcomeHtml = log.innerHTML;
         const page = () => (document.querySelector(".topbar-title strong")?.textContent || document.title).trim();
         const escapeHtml = (text) => text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-        const setOpen = (open) => {
+        const save = () => { if (!log.querySelector("[data-help-welcome]")) store.set(KEY_LOG, log.innerHTML.slice(-60000)); };
+        const setOpen = (open, focus = true) => {
             drawer.hidden = !open;
+            launcher?.classList.toggle("is-open", open);
             openers.forEach((b) => b.setAttribute("aria-expanded", open ? "true" : "false"));
-            if (open) field.focus();
+            open ? store.set(KEY_OPEN, "1") : store.del(KEY_OPEN);
+            if (open) { log.scrollTop = log.scrollHeight; if (focus) field.focus(); }
         };
+
+        // A conversa continua ao trocar de tela (vale só nesta aba do navegador).
+        const saved = store.get(KEY_LOG);
+        if (saved) { log.innerHTML = saved; bindSuggestions(); } else { bindSuggestions(); }
+        if (store.get(KEY_OPEN)) setOpen(true, false);
+
         openers.forEach((b) => b.addEventListener("click", () => setOpen(drawer.hidden)));
         drawer.querySelector("[data-help-close]").addEventListener("click", () => setOpen(false));
         document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !drawer.hidden) setOpen(false); });
 
-        const add = (html, kind) => {
+        function add(html, kind) {
             log.querySelector("[data-help-welcome]")?.remove();
             const item = document.createElement("div");
             item.className = `help-msg help-msg-${kind}`;
@@ -60,10 +89,10 @@
             log.appendChild(item);
             log.scrollTop = log.scrollHeight;
             return item;
-        };
-        const ask = async (text) => {
+        }
+        async function ask(text) {
             add(`<p>${escapeHtml(text)}</p>`, "user");
-            const waiting = add('<p class="help-typing">Procurando a resposta…</p>', "bot");
+            const waiting = add('<p class="help-typing"><span></span><span></span><span></span><span class="visually-hidden">A vity.IA está escrevendo</span></p>', "bot");
             button.disabled = true;
             errorBox.hidden = true;
             try {
@@ -85,6 +114,7 @@
                     ).join("") + "</div>";
                 }
                 waiting.innerHTML = html;
+                save();
             } catch (error) {
                 waiting.remove();
                 errorBox.textContent = error.message;
@@ -93,7 +123,10 @@
                 button.disabled = false;
                 log.scrollTop = log.scrollHeight;
             }
-        };
+        }
+        function bindSuggestions() {
+            log.querySelectorAll("[data-help-suggestion]").forEach((chip) => chip.addEventListener("click", () => ask(chip.textContent)));
+        }
         form.addEventListener("submit", (event) => {
             event.preventDefault();
             const text = field.value.trim();
@@ -104,10 +137,11 @@
         field.addEventListener("keydown", (event) => {
             if (event.key === "Enter" && !event.shiftKey && !event.isComposing) { event.preventDefault(); form.requestSubmit(); }
         });
-        drawer.querySelectorAll("[data-help-suggestion]").forEach((chip) => chip.addEventListener("click", () => ask(chip.textContent)));
         drawer.querySelector("[data-help-clear]").addEventListener("click", async () => {
             await fetch(drawer.dataset.clearUrl, { method: "POST", headers: { "X-CSRFToken": csrf } }).catch(() => {});
-            log.innerHTML = '<div class="help-welcome" data-help-welcome><p>Conversa reiniciada. Qual é a sua dúvida?</p></div>';
+            store.del(KEY_LOG);
+            log.innerHTML = welcomeHtml;
+            bindSuggestions();
             field.focus();
         });
     })();

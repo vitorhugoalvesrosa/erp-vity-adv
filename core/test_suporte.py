@@ -114,6 +114,8 @@ class SuporteTests(TestCase):
         home = self.client.get(reverse("home"))
         self.assertContains(home, 'id="help-drawer"')
         self.assertContains(home, "data-help-open")
+        self.assertContains(home, 'class="vity-launcher"')
+        self.assertContains(home, "vity.IA")
         central = self.client.get(reverse("ajuda"), {"q": "publicação"})
         self.assertContains(central, "Publicações")
         self.assertNotContains(self.client.get(reverse("ajuda")), "Logo, cores e fonte do sistema")

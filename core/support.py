@@ -176,8 +176,8 @@ ARTIGOS = [
         "assistente",
         "Assistente jurídico com IA",
         "O Assistente IA responde dúvidas jurídicas, faz rascunhos e analisa um processo escolhido como "
-        "contexto. Revise sempre a resposta antes de usar. Para dúvidas sobre como usar o sistema, use esta "
-        "Ajuda.",
+        "contexto. Revise sempre a resposta antes de usar. Para dúvidas sobre como usar o sistema, pergunte à "
+        "vity.IA.",
         perm="juridico.change_processo",
         palavras="assistente ia juridico duvida rascunho analise",
         url_name="ai-assistant",
@@ -374,7 +374,7 @@ def perfil_do_usuario(user):
 
 
 SUPORTE_SYSTEM = (
-    "Você é o suporte do sistema de gestão do escritório (um ERP jurídico). Ajude a equipe a USAR o "
+    "Você é a vity.IA, assistente de suporte do sistema de gestão do escritório (um ERP jurídico). Ajude a equipe a USAR o "
     "sistema: onde fica cada tela, como cadastrar, como resolver um problema de uso. Responda em português, "
     "em no máximo 6 frases ou uma lista curta de passos, citando os nomes de menus e botões entre aspas. "
     "Baseie-se SOMENTE nos artigos fornecidos; se a resposta não estiver neles, diga que não encontrou e "

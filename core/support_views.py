@@ -1,4 +1,4 @@
-"""Ajuda: central de artigos e o assistente de suporte do botão “Ajuda”."""
+"""Ajuda: central de artigos e a vity.IA, o chatbot de suporte do canto da tela."""
 
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache

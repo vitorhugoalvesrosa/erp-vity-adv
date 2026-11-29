@@ -191,7 +191,7 @@ class AIConfiguration(models.Model):
     enable_assistant = models.BooleanField("Assistente jurídico", default=True)
     enable_drafts = models.BooleanField("Criação de peças", default=True)
     enable_whatsapp = models.BooleanField("Atendimento inicial no WhatsApp", default=False)
-    enable_support = models.BooleanField("Suporte do sistema (Ajuda)", default=True)
+    enable_support = models.BooleanField("Suporte do sistema (vity.IA)", default=True)
     last_test_at = models.DateTimeField(null=True, blank=True, editable=False)
     last_test_ok = models.BooleanField(default=False, editable=False)
     last_test_message = models.CharField(max_length=500, blank=True, editable=False)
