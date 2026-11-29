@@ -36,7 +36,7 @@ services:
   - type: web
     name: erp-vity-adv-dev
     branch: dev
-    autoDeploy: false
+    autoDeployTrigger: checksPass  # publica sozinho quando os testes do GitHub passam
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt && python manage.py collectstatic --no-input

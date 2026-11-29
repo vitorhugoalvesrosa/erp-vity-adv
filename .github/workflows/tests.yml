@@ -34,23 +34,21 @@ jobs:
       - run: python manage.py test
 
   deploy:
-    # Publica no Render somente depois que os testes passam:
-    #   dev  -> servidor ERP VITY ADV - DEV  (secret RENDER_DEV_DEPLOY_HOOK_URL)
-    #   main -> produção, todos os escritórios (secret RENDER_DEPLOY_HOOK_URL)
-    # O hook fica em Render → serviço → Settings → Deploy Hook.
+    # Produção: publica no Render depois que os testes passam na main
+    # (secret RENDER_DEPLOY_HOOK_URL, em Render → serviço → Settings → Deploy Hook).
+    # DEV: o próprio Render publica a branch dev quando estes testes passam
+    # (serviço erp-vity-adv-dev com Auto-Deploy "After CI checks pass").
     needs: test
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - name: Disparar deploy no Render
         env:
-          AMBIENTE: ${{ github.ref == 'refs/heads/dev' && 'DEV' || 'produção' }}
-          HOOK: ${{ github.ref == 'refs/heads/dev' && secrets.RENDER_DEV_DEPLOY_HOOK_URL || secrets.RENDER_DEPLOY_HOOK_URL }}
-          SECRET: ${{ github.ref == 'refs/heads/dev' && 'RENDER_DEV_DEPLOY_HOOK_URL' || 'RENDER_DEPLOY_HOOK_URL' }}
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
         run: |
-          if [ -z "$HOOK" ]; then
-            echo "::warning::Secret $SECRET não configurado; deploy de $AMBIENTE não disparado."
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "::warning::Secret RENDER_DEPLOY_HOOK_URL não configurado; deploy não disparado."
             exit 0
           fi
-          curl -fsS -X POST "$HOOK" > /dev/null
-          echo "Deploy de $AMBIENTE solicitado ao Render."
+          curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL" > /dev/null
+          echo "Deploy de produção solicitado ao Render."

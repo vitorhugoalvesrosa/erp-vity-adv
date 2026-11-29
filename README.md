@@ -212,8 +212,8 @@ Toda mudança passa primeiro pelo **ERP VITY ADV - DEV** e só depois chega aos 
 
 | Ambiente | Branch | Serviço no Render | Banco | Deploy |
 | --- | --- | --- | --- | --- |
-| DEV | `dev` | `erp-vity-adv-dev` | branch `dev` do Neon | push na `dev`, depois dos testes (secret `RENDER_DEV_DEPLOY_HOOK_URL`) |
-| Produção | `main` | `erp-vity-adv` | branch principal do Neon | push na `main`, depois dos testes (secret `RENDER_DEPLOY_HOOK_URL`) |
+| DEV | `dev` | `erp-vity-adv-dev` (https://erp-vity-adv-dev.onrender.com) | branch `dev` do Neon (projeto `erp-vity-adv`) | automático: o Render publica quando os testes do GitHub passam |
+| Produção | `main` | `erp-vity-adv` | PostgreSQL do Render (`erp-vity-db-cbvo`) | push na `main`, depois dos testes (secret `RENDER_DEPLOY_HOOK_URL`) |
 
 Fluxo: crie a mudança numa branch e abra o PR para a `dev`; com os testes passando, faça o merge e confira no DEV. Aprovada, abra o PR `dev` → `main`; o merge publica na produção para todos os escritórios.
 
