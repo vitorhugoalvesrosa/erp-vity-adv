@@ -540,8 +540,9 @@ def home(request):
             {
                 "label": "Publicações urgentes",
                 "value": Publicacao.objects.filter(
-                    urgente=True,
+                    Q(urgente=True) | Q(urgente_ia=True),
                     processada=False,
+                    descartada=False,
                 ).count(),
                 "icon": "radar",
                 "tone": "mint",

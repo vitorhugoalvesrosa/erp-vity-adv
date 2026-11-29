@@ -185,3 +185,13 @@ class AudienciaEAtendimentoTests(Base):
         for texto in ("Audiência", "Atendimento", "Presencial", "Videoconferência"):
             self.assertContains(pagina, texto)
         self.assertEqual(pagina.context["form"].initial["tipo"], "atendimento")
+
+
+class VisaoGeralPublicacoesTests(Base):
+    def test_cartao_de_urgentes_ignora_descartadas_e_conta_as_da_ia(self):
+        self.pub(urgente=True)
+        self.pub(urgente_ia=True)
+        self.pub(urgente=True, descartada=True, tratada_em=timezone.now())
+        home = self.client.get(reverse("home"))
+        cartao = next(s for s in home.context["stats"] if s["label"] == "Publicações urgentes")
+        self.assertEqual(cartao["value"], 2)
