@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("juridico", "0007_modelos_iniciais"),
+        ("juridico", "0009_integracoes_assinaturas"),
     ]
 
     operations = [

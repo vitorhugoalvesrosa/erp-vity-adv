@@ -14,3 +14,4 @@ anthropic==2.7.0
 python-docx==1.2.0
 openpyxl==3.1.5
 pypdf==5.9.0
+pyhanko==0.29.1

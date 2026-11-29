@@ -91,7 +91,8 @@ class AdvogadosTests(TestCase):
             resumo = djen.sincronizar_advogado(self.advogado, dias=90, espera=lambda s: None)
 
         self.assertEqual(
-            resumo, {"publicacoes": 3, "processos": 2, "vinculados": 1, "novos": 1, "novas_publicacoes": 3}
+            resumo,
+            {"publicacoes": 3, "processos": 2, "vinculados": 1, "novos": 1, "parceiros": 0, "novas_publicacoes": 3},
         )
         query = parse_qs(urlparse(chamadas[0]).query)
         self.assertEqual((query["numeroOab"], query["ufOab"]), (["12345"], ["RJ"]))

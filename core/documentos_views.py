@@ -56,6 +56,10 @@ def cliente_documentos(request, pk):
             "tipo_definido": conta.tipo_pessoa in (Conta.TipoPessoa.PF, Conta.TipoPessoa.PJ),
             "can_edit": request.user.has_perm("crm.change_conta"),
             "can_edit_modelos": request.user.has_perm("juridico.change_modelodocumento"),
+            "anexos": conta.anexos.defer("conteudo").select_related("enviado_por")
+            if request.user.has_perm("crm.view_anexocliente") else None,
+            "can_add_anexo": request.user.has_perm("crm.add_anexocliente"),
+            "can_delete_anexo": request.user.has_perm("crm.delete_anexocliente"),
         },
     )
 

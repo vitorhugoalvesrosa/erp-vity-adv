@@ -7,7 +7,11 @@
             <h1>Central de ajuda</h1>
             <p>Como usar cada parte do sistema. Para perguntar com suas palavras, fale com a vity.IA no canto inferior da tela.</p>
         </div>
-        <button class="button" type="button" data-help-open aria-controls="help-drawer"><svg class="icon" aria-hidden="true"><use href="#icon-vity"></use></svg> Perguntar à vity.IA</button>
+        <div class="page-heading-actions">
+            <a class="button button-secondary" href="{% url 'ajuda-chamados' %}">{% if user.is_superuser %}Chamados{% else %}Meus chamados{% endif %}</a>
+            {% if user.is_superuser %}<a class="button button-secondary" href="{% url 'record-list' module='base-conhecimento' %}">Editar base de conhecimento</a>{% endif %}
+            <button class="button" type="button" data-help-open aria-controls="help-drawer"><svg class="icon" aria-hidden="true"><use href="#icon-vity"></use></svg> Perguntar à vity.IA</button>
+        </div>
     </header>
 
     {% if not ia_ligada %}

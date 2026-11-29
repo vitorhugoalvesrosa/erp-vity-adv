@@ -1,0 +1,79 @@
+{% extends "core/base.html" %}
+
+{% block content %}
+    <header class="page-heading">
+        <div>
+            <p class="eyebrow">Jurídico · Agenda</p>
+            <h1>{{ titulo_periodo }}</h1>
+            <p>{{ total }} compromisso{{ total|pluralize }} no período: audiências, prazos e tarefas.</p>
+        </div>
+        <div class="page-heading-actions">
+            {% for rotulo, url in links_novos %}<a class="button button-secondary" href="{{ url }}"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg> {{ rotulo }}</a>{% endfor %}
+        </div>
+    </header>
+
+    <form class="agenda-toolbar panel" method="get">
+        <input type="hidden" name="visao" value="{{ visao }}">
+        <div class="agenda-nav">
+            <a class="button button-secondary" href="?visao={{ visao }}&data={{ anterior|date:'Y-m-d' }}{% if somente_meus %}&meus=1{% endif %}{% for t in tipos %}&tipo={{ t }}{% endfor %}" aria-label="Período anterior">‹</a>
+            <a class="button button-secondary" href="?visao={{ visao }}&data={{ hoje|date:'Y-m-d' }}{% if somente_meus %}&meus=1{% endif %}{% for t in tipos %}&tipo={{ t }}{% endfor %}">Hoje</a>
+            <a class="button button-secondary" href="?visao={{ visao }}&data={{ proximo|date:'Y-m-d' }}{% if somente_meus %}&meus=1{% endif %}{% for t in tipos %}&tipo={{ t }}{% endfor %}" aria-label="Próximo período">›</a>
+            <input class="form-control agenda-data" type="date" name="data" value="{{ referencia|date:'Y-m-d' }}" aria-label="Ir para a data" onchange="this.form.submit()">
+        </div>
+        <div class="agenda-visoes" role="group" aria-label="Visão">
+            {% for valor, rotulo in visoes %}
+                <button class="button {% if valor == visao %}{% else %}button-secondary{% endif %}" type="submit" name="visao" value="{{ valor }}"{% if valor == visao %} aria-pressed="true"{% endif %}>{{ rotulo }}</button>
+            {% endfor %}
+        </div>
+        <div class="agenda-filtros">
+            {% if pode.audiencias %}<label><input class="form-checkbox" type="checkbox" name="tipo" value="audiencias"{% if "audiencias" in tipos %} checked{% endif %} onchange="this.form.submit()"> <span class="agenda-dot agenda-audiencia"></span>Audiências</label>{% endif %}
+            {% if pode.prazos %}<label><input class="form-checkbox" type="checkbox" name="tipo" value="prazos"{% if "prazos" in tipos %} checked{% endif %} onchange="this.form.submit()"> <span class="agenda-dot agenda-prazo"></span>Prazos</label>{% endif %}
+            {% if pode.tarefas %}<label><input class="form-checkbox" type="checkbox" name="tipo" value="tarefas"{% if "tarefas" in tipos %} checked{% endif %} onchange="this.form.submit()"> <span class="agenda-dot agenda-tarefa"></span>Tarefas</label>{% endif %}
+            <label><input class="form-checkbox" type="checkbox" name="meus" value="1"{% if somente_meus %} checked{% endif %} onchange="this.form.submit()"> Só os meus</label>
+        </div>
+    </form>
+
+    {% if visao == "mes" %}
+        <section class="panel agenda-mes" aria-label="Calendário do mês">
+            <div class="agenda-mes-cabecalho">{% for nome in dias_semana %}<span>{{ nome }}</span>{% endfor %}</div>
+            {% for semana in semanas %}
+                <div class="agenda-mes-semana">
+                    {% for dia in semana %}
+                        <div class="agenda-mes-dia{% if dia.hoje %} is-hoje{% endif %}{% if dia.fora_do_mes %} is-fora{% endif %}">
+                            <a class="agenda-mes-numero" href="?visao=dia&data={{ dia.data|date:'Y-m-d' }}{% if somente_meus %}&meus=1{% endif %}{% for t in tipos %}&tipo={{ t }}{% endfor %}">{{ dia.data.day }}</a>
+                            {% for evento in dia.eventos|slice:":4" %}
+                                <a class="agenda-chip agenda-{{ evento.tipo }}{% if evento.atrasado %} is-atrasado{% endif %}{% if evento.concluido %} is-concluido{% endif %}" href="{{ evento.url }}" title="{{ evento.rotulo }}: {{ evento.titulo }}{% if evento.detalhe %} — {{ evento.detalhe }}{% endif %}">{% if evento.hora %}<b>{{ evento.hora }}</b> {% endif %}{{ evento.titulo }}</a>
+                            {% endfor %}
+                            {% if dia.eventos|length > 4 %}<a class="agenda-mais" href="?visao=dia&data={{ dia.data|date:'Y-m-d' }}">+{{ dia.eventos|length|add:"-4" }} mais</a>{% endif %}
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endfor %}
+        </section>
+    {% else %}
+        <section class="agenda-colunas agenda-{{ visao }}" aria-label="Compromissos">
+            {% for dia in dias %}
+                <article class="panel agenda-coluna{% if dia.hoje %} is-hoje{% endif %}">
+                    <header>
+                        <a href="?visao=dia&data={{ dia.data|date:'Y-m-d' }}{% if somente_meus %}&meus=1{% endif %}{% for t in tipos %}&tipo={{ t }}{% endfor %}"><strong>{{ dia.nome }}</strong> <span class="num">{{ dia.data|date:"d/m" }}</span></a>
+                        {% if dia.eventos %}<span class="badge badge-neutral">{{ dia.eventos|length }}</span>{% endif %}
+                    </header>
+                    <ul class="agenda-lista">
+                        {% for evento in dia.eventos %}
+                            <li>
+                                <a class="agenda-evento agenda-{{ evento.tipo }}{% if evento.atrasado %} is-atrasado{% endif %}{% if evento.concluido %} is-concluido{% endif %}" href="{{ evento.url }}">
+                                    <span class="agenda-evento-topo"><span>{{ evento.rotulo }}</span>{% if evento.hora %}<b class="num">{{ evento.hora }}</b>{% endif %}</span>
+                                    <strong>{{ evento.titulo }}</strong>
+                                    {% if evento.detalhe %}<small class="num">{{ evento.detalhe }}</small>{% endif %}
+                                    <small>{% if evento.atrasado %}Atrasado · {% endif %}{{ evento.status }}</small>
+                                </a>
+                            </li>
+                        {% empty %}
+                            <li class="muted agenda-vazio">Livre</li>
+                        {% endfor %}
+                    </ul>
+                </article>
+            {% endfor %}
+        </section>
+    {% endif %}
+{% endblock %}

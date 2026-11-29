@@ -7,9 +7,12 @@
             <h1>Quadro de tarefas</h1>
             <p>Arraste os cartões entre as colunas para atualizar o andamento. Concluídas há mais de 14 dias saem do quadro.</p>
         </div>
-        {% if perms.juridico.add_tarefa %}
-            <a class="button" href="{% url 'record-create' module='tarefas' %}"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg> Nova tarefa</a>
-        {% endif %}
+        <div class="page-heading-actions">
+            {% if can_customize %}<a class="button button-secondary" href="{% url 'record-list' module='colunas-kanban' %}"><svg class="icon" aria-hidden="true"><use href="#icon-settings"></use></svg> Personalizar colunas</a>{% endif %}
+            {% if perms.juridico.add_tarefa %}
+                <a class="button" href="{% url 'record-create' module='tarefas' %}"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg> Nova tarefa</a>
+            {% endif %}
+        </div>
     </header>
 
     <div class="kanban-toolbar">
@@ -36,7 +39,7 @@
 
     <section class="kanban" data-kanban data-can-change="{{ can_change|yesno:'1,0' }}">
         {% for coluna in colunas %}
-            <div class="kanban-column" data-status="{{ coluna.status }}">
+            <div class="kanban-column" data-status="{{ coluna.status }}" data-coluna="{{ coluna.id }}" style="--kanban-cor: {{ coluna.cor }}">
                 <header class="kanban-column-header">
                     <span>{{ coluna.titulo }}</span>
                     <span class="kanban-count" data-count>{{ coluna.cards|length }}</span>
@@ -68,8 +71,8 @@
                                 <form class="kanban-card-actions" method="post" action="{% url 'kanban-mover' pk=tarefa.pk %}">
                                     {% csrf_token %}
                                     <input type="hidden" name="next" value="{{ request.get_full_path }}">
-                                    {% if not forloop.parentloop.first %}<button type="submit" name="status" value="{% if coluna.status == 'em_andamento' %}pendente{% else %}em_andamento{% endif %}" aria-label="Mover para a coluna anterior">←</button>{% else %}<span></span>{% endif %}
-                                    {% if not forloop.parentloop.last %}<button type="submit" name="status" value="{% if coluna.status == 'pendente' %}em_andamento{% else %}concluida{% endif %}" aria-label="Mover para a próxima coluna">→</button>{% endif %}
+                                    {% if coluna.anterior %}<button type="submit" name="coluna" value="{{ coluna.anterior }}" aria-label="Mover para a coluna anterior">←</button>{% else %}<span></span>{% endif %}
+                                    {% if coluna.proxima %}<button type="submit" name="coluna" value="{{ coluna.proxima }}" aria-label="Mover para a próxima coluna">→</button>{% endif %}
                                 </form>
                             {% endif %}
                         </article>
@@ -116,7 +119,7 @@
                     const card = dragged;
                     column.querySelector("[data-dropzone]").prepend(card);
                     refreshCounts();
-                    const body = new URLSearchParams({ status: column.dataset.status });
+                    const body = new URLSearchParams({ coluna: column.dataset.coluna });
                     try {
                         const response = await fetch(card.dataset.moveUrl, {
                             method: "POST",

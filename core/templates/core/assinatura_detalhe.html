@@ -1,0 +1,109 @@
+{% extends "core/base.html" %}
+
+{% block content %}
+    <header class="page-heading">
+        <div>
+            <p class="eyebrow">Jurídico · Assinaturas</p>
+            <h1>{{ documento.titulo }}</h1>
+            <p>
+                {% if documento.conta %}{{ documento.conta.nome }} · {% endif %}{{ documento.origem|default:"PDF" }}
+                · <span class="badge {% if documento.status == 'assinado' %}badge-success{% elif documento.status == 'recusado' %}badge-danger{% elif documento.status == 'enviado' or documento.status == 'parcial' %}badge-warning{% else %}badge-neutral{% endif %}">{{ documento.get_status_display }}</span>
+                {% if documento.icp_em %}<span class="badge badge-success">ICP-Brasil</span>{% endif %}
+            </p>
+        </div>
+        <div class="page-heading-actions">
+            <a class="button button-secondary" href="{% url 'assinatura-baixar' pk=documento.pk versao='original' %}?ver=1" target="_blank" rel="noopener">Ver original</a>
+            {% if documento.arquivo_assinado %}<a class="button" href="{% url 'assinatura-baixar' pk=documento.pk versao='assinado' %}"><svg class="icon" aria-hidden="true"><use href="#icon-download"></use></svg> Baixar assinado</a>{% endif %}
+            <a class="button button-secondary" href="{% url 'assinaturas' %}">Voltar</a>
+        </div>
+    </header>
+
+    {% if documento.mensagem %}<div class="notice notice-info list-notice" role="status"><p>{{ documento.mensagem }}</p></div>{% endif %}
+
+    <div class="adv-stack">
+        <section class="panel">
+            <div class="panel-header"><div><h2>Certificado digital do escritório (ICP-Brasil)</h2><p>Assinatura PAdES com o certificado A1 cadastrado: validade jurídica plena, conferível em validar.iti.gov.br.</p></div></div>
+            {% if documento.icp_em %}
+                <p>Assinado por <strong>{{ documento.icp_titular }}</strong> em {{ documento.icp_em|date:"d/m/Y H:i" }}.</p>
+            {% elif pode_icp and can_change %}
+                <form method="post">{% csrf_token %}<button class="button" type="submit" name="acao" value="icp" onclick="return confirm('Assinar este PDF com o certificado A1 do escritório?');"><svg class="icon" aria-hidden="true"><use href="#icon-shield"></use></svg> Assinar com certificado A1</button></form>
+                <p class="helptext">Dica: assine com o certificado antes de enviar ao cliente; o Autentique preserva a assinatura.</p>
+            {% else %}
+                <p class="muted">Somente o administrador (ou quem tiver a permissão “Pode assinar com o certificado A1”) assina com o certificado.</p>
+            {% endif %}
+        </section>
+
+        <section class="panel">
+            <div class="panel-header">
+                <div><h2>Assinatura do cliente (Autentique)</h2><p>Cada signatário recebe o link por e-mail ou WhatsApp, ou você copia o link e envia.</p></div>
+                {% if documento.id_autentique and can_change %}
+                    <div class="page-heading-actions">
+                        <form method="post">{% csrf_token %}<button class="button button-secondary" type="submit" name="acao" value="atualizar">Atualizar situação</button></form>
+                        {% if documento.status != "assinado" and documento.status != "cancelado" %}<form method="post" onsubmit="return confirm('Cancelar o envio? Os links deixam de funcionar.');">{% csrf_token %}<button class="button button-secondary" type="submit" name="acao" value="cancelar">Cancelar envio</button></form>{% endif %}
+                    </div>
+                {% endif %}
+            </div>
+            {% if documento.id_autentique %}
+                <ul class="doc-list">
+                    {% for s in documento.signatarios %}
+                        <li class="doc-item">
+                            <span class="doc-info">
+                                <strong>{{ s.nome|default:s.email }}</strong>
+                                <small class="muted">{% if s.email %}{{ s.email }} · {% endif %}{% if s.assinado_em %}Assinou em {{ s.assinado_em|slice:":10" }}{% elif s.recusado_em %}Recusou{% if s.motivo_recusa %}: {{ s.motivo_recusa }}{% endif %}{% elif s.visualizado_em %}Visualizou, ainda não assinou{% else %}Aguardando{% endif %}</small>
+                            </span>
+                            {% if s.link and not s.assinado_em %}
+                                <div class="doc-actions copy-row"><input class="form-control" type="text" readonly value="{{ s.link }}" data-copy-source aria-label="Link de assinatura"><button class="button button-secondary" type="button" data-copy-button>Copiar link</button></div>
+                            {% endif %}
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% elif not autentique_ok %}
+                <p class="muted">O Autentique não está conectado. {% if user.is_superuser %}<a class="text-link" href="{% url 'integracao-api' servico='autentique' %}">Configurar em Integrações e APIs</a>.{% endif %}</p>
+            {% elif can_change %}
+                <form method="post" data-signatarios>
+                    {% csrf_token %}
+                    <input type="hidden" name="acao" value="enviar">
+                    <div class="signatarios" data-lista>
+                        {% for s in sugestao|default:"x" %}
+                            <div class="signatario-linha" data-linha>
+                                <input class="form-control" name="nome" placeholder="Nome" value="{{ s.nome|default:'' }}" aria-label="Nome do signatário">
+                                <select class="form-select" name="via" aria-label="Como enviar">
+                                    <option value="email">E-mail</option>
+                                    <option value="whatsapp">WhatsApp</option>
+                                    <option value="link">Só gerar o link</option>
+                                </select>
+                                <input class="form-control" type="email" name="email" placeholder="E-mail" value="{{ s.email|default:'' }}" aria-label="E-mail">
+                                <input class="form-control" type="tel" name="telefone" placeholder="Celular com DDD" value="{{ s.telefone|default:'' }}" aria-label="Celular">
+                            </div>
+                        {% endfor %}
+                    </div>
+                    <div class="form-actions">
+                        <button class="button button-secondary" type="button" data-adicionar>+ Signatário</button>
+                        <button class="button" type="submit">Enviar para assinatura</button>
+                    </div>
+                </form>
+            {% endif %}
+        </section>
+    </div>
+
+    <script>
+        (() => {
+            const form = document.querySelector("[data-signatarios]");
+            if (form) {
+                const lista = form.querySelector("[data-lista]");
+                form.querySelector("[data-adicionar]").addEventListener("click", () => {
+                    const nova = lista.querySelector("[data-linha]").cloneNode(true);
+                    nova.querySelectorAll("input").forEach((i) => { i.value = ""; });
+                    lista.appendChild(nova);
+                });
+            }
+            document.querySelectorAll("[data-copy-button]").forEach((botao) => {
+                botao.addEventListener("click", async () => {
+                    const campo = botao.parentElement.querySelector("[data-copy-source]");
+                    try { await navigator.clipboard.writeText(campo.value); } catch (e) { campo.select(); document.execCommand("copy"); }
+                    botao.textContent = "Copiado!"; setTimeout(() => { botao.textContent = "Copiar link"; }, 1500);
+                });
+            });
+        })();
+    </script>
+{% endblock %}

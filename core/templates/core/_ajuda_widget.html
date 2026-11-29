@@ -4,7 +4,7 @@
     <span class="vity-launcher-label">vity.IA</span>
 </button>
 
-<aside class="help-drawer vity-window" id="help-drawer" aria-labelledby="help-title" hidden data-ask-url="{% url 'ajuda-perguntar' %}" data-clear-url="{% url 'ajuda-limpar' %}">
+<aside class="help-drawer vity-window" id="help-drawer" aria-labelledby="help-title" hidden data-ask-url="{% url 'ajuda-perguntar' %}" data-clear-url="{% url 'ajuda-limpar' %}" data-human-url="{% url 'ajuda-chamado-abrir' %}">
     <header class="help-head">
         <span class="vity-avatar" aria-hidden="true"><svg class="icon"><use href="#icon-vity"></use></svg></span>
         <div>
@@ -37,6 +37,7 @@
         </div>
         <div class="help-foot">
             <a class="text-link" href="{% url 'ajuda' %}">Ver todos os artigos</a>
+            <a class="text-link" href="{% url 'ajuda-chamados' %}">Meus chamados</a>
             <button class="text-link row-action-button" type="button" data-help-clear>Nova conversa</button>
         </div>
     </form>
@@ -91,6 +92,7 @@
             return item;
         }
         async function ask(text) {
+            lastQuestion = text;
             add(`<p>${escapeHtml(text)}</p>`, "user");
             const waiting = add('<p class="help-typing"><span></span><span></span><span></span><span class="visually-hidden">A vity.IA está escrevendo</span></p>', "bot");
             button.disabled = true;
@@ -113,6 +115,7 @@
                         : `<div class="help-article"><strong>${escapeHtml(a.titulo)}</strong>${link(a)}</div>`
                     ).join("") + "</div>";
                 }
+                html += '<p class="help-human"><button class="text-link row-action-button" type="button" data-help-human>Não resolveu? Falar com um atendente</button></p>';
                 waiting.innerHTML = html;
                 save();
             } catch (error) {
@@ -124,6 +127,32 @@
                 log.scrollTop = log.scrollHeight;
             }
         }
+        let lastQuestion = "";
+        log.addEventListener("click", async (event) => {
+            const trigger = event.target.closest("[data-help-human]");
+            if (!trigger) return;
+            const detalhe = window.prompt("Conte rapidamente o que você precisa (o atendente verá também esta conversa):", "");
+            if (detalhe === null) return;
+            trigger.disabled = true;
+            const userMsgs = [...log.querySelectorAll(".help-msg-user")];
+            const assunto = lastQuestion || userMsgs.at(-1)?.textContent.trim() || "Ajuda com o sistema";
+            try {
+                const response = await fetch(drawer.dataset.humanUrl, {
+                    method: "POST",
+                    headers: { "X-CSRFToken": csrf, "X-Requested-With": "fetch" },
+                    body: new URLSearchParams({ assunto, descricao: detalhe, conversa: log.innerText.slice(-8000), pagina: page() }),
+                });
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.erro || "Não foi possível abrir o chamado.");
+                log.querySelectorAll("[data-help-human]").forEach((b) => b.closest(".help-human")?.remove());
+                add(`<p>Pronto! Abri o <strong>chamado #${data.numero}</strong> para a equipe de suporte${data.avisados ? " e avisei por e-mail" : ""}. A resposta aparece em <a class="text-link" href="${encodeURI(data.url)}">Meus chamados</a>.</p>`, "bot");
+                save();
+            } catch (error) {
+                trigger.disabled = false;
+                errorBox.textContent = error.message;
+                errorBox.hidden = false;
+            }
+        });
         function bindSuggestions() {
             log.querySelectorAll("[data-help-suggestion]").forEach((chip) => chip.addEventListener("click", () => ask(chip.textContent)));
         }

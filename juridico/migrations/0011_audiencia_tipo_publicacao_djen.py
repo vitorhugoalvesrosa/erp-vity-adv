@@ -22,7 +22,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ("crm", "0004_qualificacao_documentos"),
-        ("juridico", "0008_tarefa_recorrencia"),
+        ("juridico", "0010_tarefa_recorrencia"),
     ]
 
     operations = [

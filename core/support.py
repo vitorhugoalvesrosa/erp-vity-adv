@@ -107,12 +107,140 @@ ARTIGOS = [
     Artigo(
         "advogados-djen",
         "Advogados e busca de processos no DJEN",
-        "Em Advogados, cadastre cada advogado com OAB e UF e marque se é principal ou parceiro. Na ficha do "
-        "advogado, “Buscar no DJEN” consulta os processos em que a OAB aparece: os que já existem no sistema são "
-        "vinculados e os novos ficam listados para você cadastrar ou ignorar.",
+        "Em Advogados, cadastre cada advogado com OAB e UF e marque se é principal, associado ou parceiro (com "
+        "telefone, e-mail e dados bancários). Na ficha do advogado, “Buscar processos” consulta o DJEN: os que já "
+        "existem no sistema são vinculados e os novos ficam listados para cadastrar ou ignorar. Clique no número "
+        "do processo para ver a consulta salva, com o texto das publicações, sem abrir o site do tribunal. Os "
+        "outros advogados citados nas mesmas publicações aparecem ali; use “Cadastrar como parceiro” e, nas "
+        "próximas buscas, eles também são vinculados ao processo. “Consultas salvas” lista tudo o que já foi encontrado.",
         perm="juridico.view_advogado",
-        palavras="advogado oab djen buscar processos parceiro principal comunicacao diario",
+        palavras="advogado oab djen buscar processos parceiro associado principal comunicacao diario consulta publicacao banco",
         **_modulo("advogados"),
+    ),
+    Artigo(
+        "cobrancas",
+        "Cobrança por boleto, Pix ou cartão (baixa automática)",
+        "Em Financeiro → Contas a receber, clique em “Gerar cobrança” na parcela, escolha o banco (Asaas, Banco "
+        "Inter, Mercado Pago ou Efí, conforme as contas conectadas) e a forma: boleto, Pix, cartão (com parcelas) ou "
+        "deixar o cliente escolher. No cartão, a tabela mostra quanto você recebe e permite "
+        "repassar a taxa ao cliente. Depois, copie o link, a linha digitável ou o Pix, ou use “Enviar pelo "
+        "WhatsApp”. Quando o cliente paga, o banco avisa o sistema: a parcela fica paga, a tarifa do banco vai "
+        "para Contas a pagar e as comissões dos parceiros são geradas. Acompanhe em Financeiro → Cobranças.",
+        perm="financeiro.view_cobranca",
+        palavras="boleto pix cartao cobranca cobrar banco asaas inter mercado pago efi baixa automatica link pagamento parcela",
+        url_name="cobrancas",
+    ),
+    Artigo(
+        "conciliacao-ofx",
+        "Baixa pelo extrato bancário (OFX) — qualquer banco",
+        "Para bancos sem integração (Itaú, Bradesco, Banco do Brasil, Caixa, Santander, Sicoob, Nubank…), exporte o "
+        "extrato em OFX no internet banking e envie em Contas a receber → “Baixar pelo extrato (OFX)”. O sistema "
+        "sugere a parcela em aberto de mesmo valor para cada crédito; confira e clique em “Confirmar baixas”. "
+        "Créditos já usados não são baixados de novo.",
+        perm="financeiro.change_contareceber",
+        palavras="extrato ofx conciliacao conciliar baixa banco itau bradesco caixa santander sicoob nubank credito",
+        url_name="conciliacao",
+    ),
+    Artigo(
+        "taxas-cartao",
+        "Taxas do cartão de crédito",
+        "Em Financeiro → Taxas do cartão, veja o simulador: para cada parcelamento (1x a 10x), a taxa, quanto o "
+        "escritório recebe e quanto cobrar para repassar a taxa ao cliente. “Editar taxas” altera a tabela.",
+        perm="financeiro.view_taxacartao",
+        palavras="taxa cartao credito juros parcelamento maquininha simulador repasse",
+        url_name="simulador-cartao",
+    ),
+    Artigo(
+        "assinaturas",
+        "Assinar documentos (Autentique e certificado ICP-Brasil)",
+        "Em Clientes → Documentos e anexos, clique em “Assinar” ao lado da procuração, declaração ou de um anexo "
+        "PDF; em Contratos, use “Enviar para assinatura”. Na tela do documento: “Assinar com certificado A1” "
+        "aplica a assinatura digital ICP-Brasil do escritório; em “Assinatura do cliente”, informe os signatários "
+        "e envie pelo Autentique (e-mail, WhatsApp ou só o link). Quando todos assinam, baixe o PDF assinado. "
+        "A lista completa fica em Jurídico → Assinaturas.",
+        perm="juridico.view_documentoassinatura",
+        palavras="assinar assinatura autentique certificado a1 icp brasil digital procuracao contrato documento",
+        url_name="assinaturas",
+    ),
+    Artigo(
+        "jurisprudencia",
+        "Pesquisa de jurisprudência",
+        "Em Jurídico → Jurisprudência, digite os termos e pesquise de uma vez no STF, STJ, TST, TSE, STM, em todos os "
+        "Tribunais de Justiça, TRFs e TRTs, ou no JusBrasil. Cada link abre a busca no site do tribunal; “Abrir "
+        "todos” abre o grupo inteiro em abas.",
+        perm="juridico.view_processo",
+        palavras="jurisprudencia julgado acordao sumula pesquisa tribunais stf stj tj trf trt",
+        url_name="jurisprudencia",
+    ),
+    Artigo(
+        "datajud",
+        "Andamento pelo DataJud (todos os tribunais)",
+        "Na ficha do processo, em Últimas movimentações, clique em “Atualizar pelo DataJud”. O sistema identifica o "
+        "tribunal pelo número CNJ (qualquer TJ, TRF, TRT, TRE ou superior) e importa as movimentações novas. "
+        "Processos em segredo de justiça não aparecem no DataJud.",
+        perm="juridico.change_processo",
+        palavras="datajud cnj andamento movimentacao atualizar processo tribunal brasil importar",
+        **_modulo("processos"),
+    ),
+    Artigo(
+        "integracoes",
+        "Integrações e APIs",
+        "Em Administração → Integrações e APIs ficam todas as conexões: banco e cobranças (Asaas), Autentique, "
+        "certificado A1, DataJud, DJEN, WhatsApp, e-mail e IA. Cada uma mostra a situação, os passos para "
+        "configurar e o botão “Testar conexão”.",
+        superuser=True,
+        palavras="integracao api chave token configurar asaas autentique datajud djen banco",
+        url_name="integracoes",
+    ),
+    Artigo(
+        "agenda",
+        "Agenda do escritório",
+        "Em Jurídico → Agenda, veja audiências, prazos e tarefas por dia, semana ou mês. Use as setas e “Hoje” "
+        "para navegar, os filtros para mostrar só um tipo e “Só os meus” para ver apenas os seus compromissos. "
+        "Clique em um compromisso para abrir o cadastro; prazos e tarefas atrasados ficam em vermelho.",
+        palavras="agenda calendario dia semana mes audiencia prazo tarefa compromisso",
+        url_name="agenda",
+    ),
+    Artigo(
+        "comissoes",
+        "Comissão de parceiros e associados",
+        "Em Financeiro → Comissões de parceiros, ligue o parceiro a uma venda (pedido) e informe o percentual e "
+        "sobre o que ele recebe: só na entrada, entrada + parcelas, ou a partir da primeira parcela. A entrada é a "
+        "parcela com vencimento mais antigo em Contas a receber. Ao marcar uma parcela do cliente como paga, o "
+        "sistema cria a conta a pagar da comissão com os dados bancários do parceiro; se a parcela voltar para "
+        "em aberto, a comissão ainda não paga é cancelada.",
+        perm="financeiro.view_comissaoparceiro",
+        palavras="comissao parceiro associado porcentagem percentual entrada parcela pagar repasse",
+        **_modulo("comissoes"),
+    ),
+    Artigo(
+        "anexos-cliente",
+        "Anexos do cliente",
+        "Em Clientes, clique em “Documentos e anexos” na linha do cliente. Na seção Anexos, escolha um ou vários "
+        "arquivos (até 10 MB cada), escreva uma descrição se quiser e clique em “Anexar”. Depois é só abrir, baixar "
+        "ou excluir. A mesma tela gera a procuração e as declarações já preenchidas.",
+        perm="crm.view_anexocliente",
+        palavras="anexo anexar arquivo documento rg cpf comprovante upload cliente",
+        **_modulo("contas"),
+    ),
+    Artigo(
+        "kanban-personalizar",
+        "Personalizar o quadro de tarefas",
+        "No Quadro de tarefas, clique em “Personalizar colunas” para criar, renomear, reordenar, pintar ou "
+        "desativar colunas. Cada coluna corresponde a um status (a fazer, em andamento ou concluída). “Restaurar "
+        "layout padrão” volta para A fazer, Fazendo, Aguardando cliente/tribunal e Concluída.",
+        perm="juridico.change_colunakanban",
+        palavras="kanban quadro coluna personalizar layout padrao cor tarefa",
+        url_name="kanban",
+    ),
+    Artigo(
+        "atendimento-humano",
+        "Falar com um atendente",
+        "Se a vity.IA não resolver, clique em “Não resolveu? Falar com um atendente” embaixo da resposta e conte "
+        "o que precisa. Isso abre um chamado com a conversa para a equipe de suporte. Acompanhe a resposta em "
+        "Ajuda → Meus chamados.",
+        palavras="atendente humano suporte chamado ajuda pessoa falar contato",
+        url_name="ajuda-chamados",
     ),
     Artigo(
         "prazos",
@@ -316,8 +444,8 @@ ARTIGOS = [
         "usuarios",
         "Usuários e permissões",
         "Em Administração → Acessos e permissões, o administrador cria usuários, redefine senhas e escolhe o "
-        "grupo de cada um (Administrador, Gerente ou Operador). As permissões de cada grupo são atualizadas a "
-        "cada deploy.",
+        "perfil de cada um: Administrador, Gerente, Operador, Recepcionista, Diretor comercial, Assistente "
+        "jurídica ou Advogado associado. As permissões de cada perfil são atualizadas a cada deploy.",
         superuser=True,
         palavras="usuario novo criar senha redefinir grupo permissao acesso perfil",
         url_name="admin-settings",
@@ -340,8 +468,25 @@ def _termos(texto):
     return [t for t in re.findall(r"[a-z0-9]+", _normalizar(texto)) if len(t) > 1 and t not in STOPWORDS]
 
 
+def artigos_do_escritorio():
+    """Artigos escritos pelo escritório em Administração → Base de conhecimento."""
+    from .models import ArtigoAjuda
+
+    try:
+        return [
+            Artigo(f"kb-{a.pk}", a.titulo, a.texto, palavras=a.palavras)
+            for a in ArtigoAjuda.objects.filter(ativo=True)
+        ]
+    except Exception:  # noqa: BLE001 - tabela ainda não migrada não pode derrubar a ajuda
+        return []
+
+
+def todos_os_artigos():
+    return [*ARTIGOS, *artigos_do_escritorio()]
+
+
 def artigos_para(user):
-    return [artigo for artigo in ARTIGOS if artigo.disponivel_para(user)]
+    return [artigo for artigo in todos_os_artigos() if artigo.disponivel_para(user)]
 
 
 def buscar_artigos(pergunta, user, limite=3):
@@ -370,7 +515,9 @@ def buscar_artigos(pergunta, user, limite=3):
 
 
 def artigo_por_id(artigo_id):
-    return _POR_ID.get(artigo_id)
+    if artigo_id in _POR_ID:
+        return _POR_ID[artigo_id]
+    return next((a for a in artigos_do_escritorio() if a.id == artigo_id), None)
 
 
 def perfil_do_usuario(user):
@@ -386,7 +533,7 @@ SUPORTE_SYSTEM = (
     "sistema: onde fica cada tela, como cadastrar, como resolver um problema de uso. Responda em português, "
     "em no máximo 6 frases ou uma lista curta de passos, citando os nomes de menus e botões entre aspas. "
     "Baseie-se SOMENTE nos artigos fornecidos; se a resposta não estiver neles, diga que não encontrou e "
-    "sugira falar com o administrador do escritório. Não invente telas, botões ou recursos. Não dê "
+    "sugira o botão “Falar com um atendente”, logo abaixo da resposta. Não invente telas, botões ou recursos. Não dê "
     "orientação jurídica (para isso existe o Assistente IA). Se o usuário não tiver acesso a uma tela, diga "
     "que ele precisa pedir a permissão ao administrador. Em `artigos`, liste os ids dos artigos usados "
     "(no máximo 3)."
@@ -404,7 +551,7 @@ SUPORTE_SCHEMA = {
 
 def _base_para_ia(user):
     blocos = []
-    for artigo in ARTIGOS:
+    for artigo in todos_os_artigos():
         acesso = "sim" if artigo.disponivel_para(user) else "não (pedir ao administrador)"
         blocos.append(f'<artigo id="{artigo.id}" titulo="{artigo.titulo}" usuario_tem_acesso="{acesso}">\n{artigo.texto}\n</artigo>')
     return "\n".join(blocos)
@@ -450,6 +597,6 @@ def responder(pergunta, user, *, pagina="", historico=None):
     else:
         texto = (
             "Não encontrei um artigo sobre isso. Tente com outras palavras (por exemplo, o nome da tela) "
-            "ou fale com o administrador do escritório."
+            "ou use “Falar com um atendente” logo abaixo para abrir um chamado."
         )
     return {"resposta": texto, "artigos": artigos, "origem": "artigos"}
