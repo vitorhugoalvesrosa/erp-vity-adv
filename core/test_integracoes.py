@@ -92,137 +92,340 @@ class TaxasCartaoTests(Base):
         self.assertEqual(self.client.get(reverse("simulador-cartao") + "?valor=abc").status_code, 200)
 
 
+class FalsoBanco:
+    """Substitui o urlopen dos bancos: responde conforme trechos da URL e guarda as chamadas."""
+
+    def __init__(self, respostas):
+        self.respostas = respostas
+        self.chamadas = []
+
+    def __call__(self, request, timeout, context=None):
+        corpo = request.data
+        try:
+            corpo = json.loads(corpo) if corpo else None
+        except ValueError:
+            corpo = corpo.decode()
+        self.chamadas.append({"metodo": request.get_method(), "url": request.full_url, "corpo": corpo,
+                              "headers": dict(request.header_items()), "mtls": context is not None})
+        for metodo, trecho, dados in self.respostas:
+            if (metodo is None or metodo == request.get_method()) and trecho in request.full_url:
+                return Resposta(dados)
+        raise AssertionError(f"URL inesperada: {request.get_method()} {request.full_url}")
+
+    def chamada(self, metodo, trecho):
+        return next(c for c in self.chamadas if c["metodo"] == metodo and trecho in c["url"])
+
+
+def conta_banco(provedor, **extra):
+    config = ConfiguracaoCobranca(provedor=provedor, ambiente="sandbox", nome=provedor, **extra)
+    if provedor in ("asaas", "mercadopago"):
+        servico.salvar_chave(config, "chave-de-teste-123456789012345")
+    else:
+        config.client_id = "client-id"
+        servico.salvar_segredos(config, client_secret="segredo-123")
+    config.save()
+    return config
+
+
+def certificado_pem():
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    nome = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "app-inter")])
+    agora = datetime.datetime.now(datetime.timezone.utc)
+    cert = (x509.CertificateBuilder().subject_name(nome).issuer_name(nome).public_key(key.public_key()).serial_number(3)
+            .not_valid_before(agora - timedelta(days=1)).not_valid_after(agora + timedelta(days=365)).sign(key, hashes.SHA256()))
+    return (cert.public_bytes(serialization.Encoding.PEM),
+            key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+
+
 @override_settings(CONFIG_ENCRYPTION_KEY=CHAVE)
-class CobrancaTests(Base):
+class CobrancaBase(Base):
     def setUp(self):
-        self.config = ConfiguracaoCobranca(ambiente=ConfiguracaoCobranca.Ambiente.SANDBOX)
-        servico.salvar_chave(self.config, "$aact_chave_de_teste_1234567890")
-        self.config.save()
+        from django.core.cache import cache
+
+        cache.clear()
         self.parcela = ContaReceber.objects.create(
             conta=self.cliente, pedido_venda=self.pedido, valor_parcela=Decimal("500"), data_vencimento=timezone.localdate() + timedelta(days=5)
         )
-        self.chamadas = []
 
-    def _falso(self, respostas):
-        def urlopen(request, timeout):
-            self.chamadas.append((request.get_method(), request.full_url, json.loads(request.data) if request.data else None, dict(request.header_items())))
-            for trecho, dados in respostas:
-                if trecho in request.full_url:
-                    return Resposta(dados)
-            raise AssertionError(f"URL inesperada: {request.full_url}")
-        return urlopen
+    def emitir(self, config, respostas, forma="livre", **kw):
+        falso = FalsoBanco(respostas)
+        with mock.patch("financeiro.bancos.base.urlopen", falso):
+            cobranca = servico.emitir(self.parcela, forma, usuario=self.manager, config_id=config.pk, webhook_url="https://erp/wh", **kw)
+        return cobranca, falso
 
-    def _emitir(self, forma="livre", **kw):
-        respostas = [
-            ("/customers?", {"data": []}),
-            ("/customers", {"id": "cus_1"}),
-            ("/identificationField", {"identificationField": "23790.00000 00000.000000 00000.000000 1 00000000050000"}),
-            ("/pixQrCode", {"payload": "00020126pix", "encodedImage": "iVBORw0KGgo="}),
-            ("/payments", {"id": "pay_1", "invoiceUrl": "https://sandbox.asaas.com/i/pay_1", "bankSlipUrl": "https://sandbox.asaas.com/b/pdf/pay_1"}),
-        ]
-        with mock.patch.object(servico, "urlopen", self._falso(respostas)):
-            return servico.emitir(self.parcela, forma, usuario=self.manager, **kw)
+    def webhook(self, config, corpo, respostas=(), content_type="application/json", token=None):
+        url = reverse("cobranca-webhook", args=[config.pk, token or config.webhook_token])
+        falso = FalsoBanco(list(respostas))
+        with mock.patch("financeiro.bancos.base.urlopen", falso):
+            if content_type == "form":
+                resposta = self.client.post(url, corpo)
+            else:
+                resposta = self.client.post(url, json.dumps(corpo), content_type=content_type)
+        return resposta, falso
 
-    def test_emitir_boleto_pix_e_enviar(self):
-        cobranca = self._emitir()
-        self.assertEqual((cobranca.id_externo, cobranca.status), ("pay_1", "pendente"))
+
+ASAAS_EMISSAO = [
+    ("GET", "/customers?", {"data": []}),
+    ("POST", "/customers", {"id": "cus_1"}),
+    ("GET", "/identificationField", {"identificationField": "23790.00000 00000.000000 00000.000000 1 00000000050000"}),
+    ("GET", "/pixQrCode", {"payload": "00020126pix", "encodedImage": "iVBORw0KGgo="}),
+    ("POST", "/payments", {"id": "pay_1", "invoiceUrl": "https://sandbox.asaas.com/i/pay_1", "bankSlipUrl": "https://sandbox.asaas.com/b/pdf/pay_1"}),
+]
+
+
+class AsaasTests(CobrancaBase):
+    def setUp(self):
+        super().setUp()
+        self.config = conta_banco("asaas")
+
+    def test_emitir_e_enviar(self):
+        cobranca, falso = self.emitir(self.config, ASAAS_EMISSAO)
+        self.assertEqual((cobranca.id_externo, cobranca.status, cobranca.configuracao), ("pay_1", "pendente", self.config))
         self.assertTrue(cobranca.linha_digitavel.startswith("23790"))
-        self.assertEqual(cobranca.pix_copia_cola, "00020126pix")
-        criar = next(c for c in self.chamadas if c[0] == "POST" and c[1].endswith("/payments"))
-        self.assertEqual(criar[2]["billingType"], "UNDEFINED")
-        self.assertEqual(criar[2]["value"], 500.0)
-        self.assertEqual(criar[2]["fine"], {"value": 2.0})
-        self.assertEqual(criar[2]["externalReference"], cobranca.referencia)
-        self.assertEqual(criar[3]["Access_token"], "$aact_chave_de_teste_1234567890")
-        cliente = next(c for c in self.chamadas if c[0] == "POST" and c[1].endswith("/customers"))
-        self.assertEqual(cliente[2]["cpfCnpj"], "12345678909")
+        criar = falso.chamada("POST", "/payments")
+        self.assertEqual((criar["corpo"]["billingType"], criar["corpo"]["value"], criar["corpo"]["fine"]), ("UNDEFINED", 500.0, {"value": 2.0}))
+        self.assertEqual(criar["headers"]["Access_token"], "chave-de-teste-123456789012345")
+        self.assertEqual(falso.chamada("POST", "/customers")["corpo"]["cpfCnpj"], "12345678909")
         self.client.force_login(self.manager)
         pagina = self.client.get(reverse("cobranca-detalhe", args=[cobranca.pk]))
-        self.assertContains(pagina, "Enviar pelo WhatsApp")
         self.assertContains(pagina, "wa.me/5521999990000")
-        lista = self.client.get(reverse("record-list", args=["recebiveis"]))
-        self.assertContains(lista, "Cobrança: aguardando pagamento")
+        self.assertContains(self.client.get(reverse("record-list", args=["recebiveis"])), "Cobrança: aguardando pagamento")
         with self.assertRaises(servico.CobrancaErro):
-            self._emitir()  # já existe cobrança aberta
+            self.emitir(self.config, ASAAS_EMISSAO)  # já existe cobrança aberta
 
     def test_cartao_parcelado_com_repasse(self):
-        cobranca = self._emitir("cartao", parcelas=10, repassar_taxa=True)
-        criar = next(c for c in self.chamadas if c[0] == "POST" and c[1].endswith("/payments"))
-        self.assertEqual(criar[2]["installmentCount"], 10)
-        self.assertEqual(Decimal(str(criar[2]["totalValue"])), cobranca.valor)
+        cobranca, falso = self.emitir(self.config, ASAAS_EMISSAO, "cartao", parcelas=10, repassar_taxa=True)
+        criar = falso.chamada("POST", "/payments")
+        self.assertEqual(criar["corpo"]["installmentCount"], 10)
+        self.assertEqual(Decimal(str(criar["corpo"]["totalValue"])), cobranca.valor)
         self.assertGreater(cobranca.valor, Decimal("500"))
-        self.assertTrue(cobranca.taxa_repassada)
 
-    def test_webhook_da_baixa_tarifa_comissao_e_estorno(self):
+    def test_webhook_baixa_tarifa_comissao_e_estorno(self):
         parceiro = Advogado.objects.create(nome="Luan", oab_numero="9", oab_uf="RJ", tipo="associado")
         ComissaoParceiro.objects.create(pedido_venda=self.pedido, parceiro=parceiro, percentual=Decimal("10"))
-        cobranca = self._emitir()
-        url = reverse("cobranca-webhook")
+        cobranca, _ = self.emitir(self.config, ASAAS_EMISSAO)
         evento = {"event": "PAYMENT_RECEIVED", "payment": {
             "id": "pay_1", "status": "RECEIVED", "value": 500, "netValue": 498.01, "billingType": "PIX",
             "paymentDate": "2026-11-29", "externalReference": cobranca.referencia,
         }}
-        self.assertEqual(self.client.post(url, json.dumps(evento), content_type="application/json").status_code, 401)
-        cabecalho = {"HTTP_ASAAS_ACCESS_TOKEN": self.config.webhook_token}
-        for _ in range(2):  # reenvio do banco não duplica
-            resposta = self.client.post(url, json.dumps(evento), content_type="application/json", **cabecalho)
-            self.assertEqual(resposta.status_code, 200)
+        self.assertEqual(self.webhook(self.config, evento, token="errado")[0].status_code, 401)
+        for _ in range(2):  # reenvio não duplica
+            self.assertEqual(self.webhook(self.config, evento)[0].status_code, 200)
         cobranca.refresh_from_db()
         self.parcela.refresh_from_db()
-        self.assertEqual((cobranca.status, cobranca.valor_liquido), ("paga", Decimal("498.01")))
-        self.assertEqual(self.parcela.status_pagamento, "pago")
+        self.assertEqual((cobranca.status, cobranca.valor_liquido, self.parcela.status_pagamento), ("paga", Decimal("498.01"), "pago"))
         self.assertEqual(self.parcela.pagamentos.count(), 1)
         self.assertEqual(ContaPagar.objects.get(categoria="tarifas").valor, Decimal("1.99"))
         self.assertEqual(ContaPagar.objects.get(categoria="parceiros").valor, Decimal("50.00"))
-
-        estorno = {"event": "PAYMENT_REFUNDED", "payment": {**evento["payment"], "status": "REFUNDED"}}
-        self.client.post(url, json.dumps(estorno), content_type="application/json", **cabecalho)
+        self.webhook(self.config, {"event": "PAYMENT_REFUNDED", "payment": {**evento["payment"], "status": "REFUNDED"}})
         cobranca.refresh_from_db()
         self.parcela.refresh_from_db()
-        self.assertEqual(cobranca.status, "estornada")
-        self.assertEqual(self.parcela.status_pagamento, "pendente")
-        self.assertEqual(self.parcela.pagamentos.count(), 0)
+        self.assertEqual((cobranca.status, self.parcela.status_pagamento, self.parcela.pagamentos.count()), ("estornada", "pendente", 0))
         self.assertEqual(ContaPagar.objects.get(categoria="parceiros").status, "cancelado")
 
-    def test_parcela_do_cartao_identificada_pela_referencia(self):
-        cobranca = self._emitir("cartao", parcelas=3)
-        evento = {"event": "PAYMENT_CONFIRMED", "payment": {
+    def test_parcela_do_cartao_pela_referencia(self):
+        cobranca, _ = self.emitir(self.config, ASAAS_EMISSAO, "cartao", parcelas=3)
+        self.webhook(self.config, {"event": "PAYMENT_CONFIRMED", "payment": {
             "id": "pay_parcela_2", "status": "CONFIRMED", "value": 166.67, "billingType": "CREDIT_CARD",
             "externalReference": cobranca.referencia,
-        }}
-        servico.processar_evento(evento)
+        }})
         cobranca.refresh_from_db()
         self.assertEqual((cobranca.status, cobranca.valor_pago), ("paga", cobranca.valor))
 
-    def test_sem_configuracao_e_permissoes(self):
-        ConfiguracaoCobranca.objects.all().delete()
+
+class InterTests(CobrancaBase):
+    def setUp(self):
+        super().setUp()
+        cert, chave = certificado_pem()
+        self.config = ConfiguracaoCobranca(provedor="inter", ambiente="sandbox", client_id="cid")
+        servico.salvar_segredos(self.config, client_secret="sec", certificado=cert, chave_privada=chave)
+        self.config.save()
+        self.respostas = [
+            ("POST", "/oauth/v2/token", {"access_token": "tok", "expires_in": 3600}),
+            ("POST", "/cobranca/v3/cobrancas", {"codigoSolicitacao": "uuid-1"}),
+            ("GET", "/cobranca/v3/cobrancas/uuid-1", {"cobranca": {"situacao": "A_RECEBER"}, "boleto": {"linhaDigitavel": "07790001"}, "pix": {"pixCopiaECola": "000201inter"}}),
+        ]
+
+    def test_exige_endereco_e_emite_com_mtls(self):
+        with self.assertRaisesMessage(servico.CobrancaErro, "endereço"):
+            self.emitir(self.config, self.respostas, "boleto")
+        Conta.objects.filter(pk=self.cliente.pk).update(endereco="Rua A, 10", bairro="Centro", cidade="Rio de Janeiro", uf="RJ", cep="20000-000")
+        self.parcela.cobrancas.all().delete()
+        self.parcela.refresh_from_db()
+        cobranca, falso = self.emitir(self.config, self.respostas, "boleto")
+        self.assertEqual((cobranca.id_externo, cobranca.linha_digitavel, cobranca.pix_copia_cola), ("uuid-1", "07790001", "000201inter"))
+        self.assertTrue(all(c["mtls"] for c in falso.chamadas))
+        criar = falso.chamada("POST", "/cobranca/v3/cobrancas")
+        self.assertEqual(criar["corpo"]["pagador"]["tipoPessoa"], "FISICA")
+        self.assertEqual(criar["corpo"]["multa"], {"codigo": "PERCENTUAL", "taxa": 2.0})
+        self.assertEqual(criar["headers"]["Authorization"], "Bearer tok")
+        with self.assertRaises(servico.CobrancaErro):
+            self.emitir(self.config, self.respostas, "cartao")  # o Inter não faz cartão
+
+        resposta, falso = self.webhook(self.config, [{"codigoSolicitacao": "uuid-1", "situacao": "RECEBIDO"}], [
+            ("POST", "/oauth/v2/token", {"access_token": "tok"}),
+            ("GET", "/cobranca/v3/cobrancas/uuid-1", {"cobranca": {"situacao": "RECEBIDO", "valorTotalRecebido": "500.00",
+                                                                  "dataSituacao": "2026-11-28", "origemRecebimento": "PIX"}}),
+        ])
+        self.assertEqual(resposta.status_code, 200)
+        cobranca.refresh_from_db()
+        self.assertEqual((cobranca.status, cobranca.pago_em), ("paga", date(2026, 11, 28)))
+        self.assertEqual(cobranca.pagamento.metodo_pagamento, "pix")
+
+
+class MercadoPagoTests(CobrancaBase):
+    def setUp(self):
+        super().setUp()
+        self.config = conta_banco("mercadopago")
+
+    def test_pix_link_cartao_e_webhook(self):
+        cobranca, falso = self.emitir(self.config, [("POST", "/v1/payments", {
+            "id": 123, "point_of_interaction": {"transaction_data": {"qr_code": "000201mp", "qr_code_base64": "iVBOR", "ticket_url": "https://mp/t/123"}},
+        })], "pix")
+        self.assertEqual((cobranca.id_externo, cobranca.pix_copia_cola), ("123", "000201mp"))
+        corpo = falso.chamada("POST", "/v1/payments")
+        self.assertEqual((corpo["corpo"]["payment_method_id"], corpo["corpo"]["notification_url"]), ("pix", "https://erp/wh"))
+        self.assertIn("X-idempotency-key", corpo["headers"])
+
+        resposta, _ = self.webhook(self.config, {"type": "payment", "data": {"id": "123"}}, [("GET", "/v1/payments/123", {
+            "id": 123, "status": "approved", "transaction_amount": 500, "date_approved": "2026-11-29T10:00:00.000-03:00",
+            "payment_type_id": "bank_transfer", "external_reference": cobranca.referencia,
+            "transaction_details": {"net_received_amount": 495.05},
+        })])
+        cobranca.refresh_from_db()
+        self.assertEqual((cobranca.status, cobranca.valor_liquido), ("paga", Decimal("495.05")))
+
+    def test_cartao_gera_link_de_pagamento(self):
+        cobranca, falso = self.emitir(self.config, [("POST", "/checkout/preferences", {
+            "id": "pref-9", "init_point": "https://mp/prod", "sandbox_init_point": "https://mp/sandbox",
+        })], "cartao", parcelas=6)
+        self.assertEqual((cobranca.id_externo, cobranca.link_pagamento), ("pref:pref-9", "https://mp/sandbox"))
+        self.assertEqual(falso.chamada("POST", "/checkout/preferences")["corpo"]["payment_methods"]["installments"], 6)
+        with mock.patch("financeiro.bancos.base.urlopen", FalsoBanco([("GET", "/v1/payments/search", {"results": [
+            {"id": 77, "status": "approved", "transaction_amount": 520, "payment_type_id": "credit_card", "date_approved": "2026-11-29"}]})])):
+            servico.atualizar(cobranca)
+        cobranca.refresh_from_db()
+        self.assertEqual((cobranca.status, cobranca.pagamento.metodo_pagamento), ("paga", "cartao"))
+
+
+class EfiTests(CobrancaBase):
+    def setUp(self):
+        super().setUp()
+        self.config = conta_banco("efi")
+
+    def test_bolix_e_notificacao(self):
+        cobranca, falso = self.emitir(self.config, [
+            ("POST", "/v1/authorize", {"access_token": "efi-tok", "expires_in": 600}),
+            ("POST", "/v1/charge/one-step", {"data": {"charge_id": 555, "barcode": "36490001", "link": "https://efi/l/555",
+                                                      "billet_link": "https://efi/b/555", "pix": {"qrcode": "000201efi", "qrcode_image": "data:image/png;base64,QUJD"}}}),
+        ], "boleto")
+        self.assertEqual((cobranca.id_externo, cobranca.linha_digitavel, cobranca.pix_qrcode), ("555", "36490001", "QUJD"))
+        auth = falso.chamada("POST", "/v1/authorize")
+        self.assertTrue(auth["headers"]["Authorization"].startswith("Basic "))
+        boleto = falso.chamada("POST", "/v1/charge/one-step")["corpo"]
+        self.assertEqual(boleto["items"][0]["value"], 50000)
+        self.assertEqual(boleto["payment"]["banking_billet"]["configurations"], {"fine": 200, "interest": 33})
+
+        resposta, _ = self.webhook(self.config, {"notification": "tok-notif"}, [
+            ("POST", "/v1/authorize", {"access_token": "efi-tok"}),
+            ("GET", "/v1/notification/tok-notif", {"data": [{"identifiers": {"charge_id": 555}, "custom_id": cobranca.referencia, "status": {"current": "paid"}}]}),
+            ("GET", "/v1/charge/555", {"data": {"status": "paid", "total": 50000, "history": [{"message": "Pagamento confirmado", "created_at": "2026-11-29 09:00:00"}]}}),
+        ], content_type="form")
+        self.assertEqual(resposta.status_code, 200)
+        cobranca.refresh_from_db()
+        self.assertEqual((cobranca.status, cobranca.valor_pago, cobranca.pago_em), ("paga", Decimal("500"), date(2026, 11, 29)))
+
+
+@override_settings(CONFIG_ENCRYPTION_KEY=CHAVE)
+class ContasBancariasTests(CobrancaBase):
+    def test_varias_contas_padrao_e_escolha(self):
+        asaas = conta_banco("asaas", padrao=True)
+        efi = conta_banco("efi")
+        self.assertEqual(servico.configuracao(), asaas)
+        efi.padrao = True
+        efi.save()
+        asaas.refresh_from_db()
+        self.assertFalse(asaas.padrao)
+        self.client.force_login(self.manager)
+        pagina = self.client.get(reverse("cobranca-nova", args=[self.parcela.pk]))
+        self.assertContains(pagina, "capacidades-bancos")
+        self.assertContains(pagina, "efi (testes)")
+
+    def test_telas_de_configuracao_por_banco(self):
+        self.client.force_login(self.admin)
+        lista = self.client.get(reverse("banco-configuracao"))
+        for nome in ("Asaas", "Banco Inter", "Mercado Pago", "Efí", "extrato OFX"):
+            self.assertContains(lista, nome)
+        resposta = self.client.post(reverse("banco-conta-nova", args=["asaas"]), {
+            "nome": "Asaas principal", "ambiente": "sandbox", "api_key": "$aact_outra_chave_0987654321", "ativa": "on",
+            "multa_percentual": "2", "juros_mensal": "1", "dias_vencimento_padrao": "3",
+        })
+        config = ConfiguracaoCobranca.objects.get()
+        self.assertRedirects(resposta, reverse("banco-conta", args=[config.pk]), fetch_redirect_response=False)
+        self.assertTrue(config.padrao)  # primeira conta
+        pagina = self.client.get(reverse("banco-conta", args=[config.pk]))
+        self.assertContains(pagina, config.webhook_token)
+        self.assertNotContains(pagina, "$aact_outra_chave")
+        cert, chave = certificado_pem()
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        resposta = self.client.post(reverse("banco-conta-nova", args=["inter"]), {
+            "nome": "Inter", "ambiente": "producao", "client_id": "cid", "client_secret": "sec", "ativa": "on",
+            "multa_percentual": "2", "juros_mensal": "1", "dias_vencimento_padrao": "3",
+            "certificado": SimpleUploadedFile("app.crt", cert), "chave_privada": SimpleUploadedFile("app.key", chave),
+        })
+        inter = ConfiguracaoCobranca.objects.get(provedor="inter")
+        self.assertTrue(inter.tem_chave)
+        self.assertIn("válido até", inter.certificado_info)
+        invalido = self.client.post(reverse("banco-conta-nova", args=["inter"]), {
+            "ambiente": "producao", "client_id": "cid", "client_secret": "sec", "multa_percentual": "2", "juros_mensal": "1",
+            "dias_vencimento_padrao": "3", "certificado": SimpleUploadedFile("x.crt", b"lixo"),
+        })
+        self.assertEqual(invalido.status_code, 200)
+        self.assertEqual(self.client.get(reverse("banco-conta-nova", args=["banco-fake"])).status_code, 404)
+
+    def test_sem_conta_e_permissoes(self):
         with self.assertRaises(servico.CobrancaErro):
             servico.emitir(self.parcela, "boleto")
         self.client.force_login(self.operator)
         self.assertEqual(self.client.get(reverse("cobranca-nova", args=[self.parcela.pk])).status_code, 403)
         self.assertEqual(self.client.get(reverse("banco-configuracao")).status_code, 403)
         self.client.force_login(self.manager)
-        self.assertContains(self.client.get(reverse("cobranca-nova", args=[self.parcela.pk])), "não está configurada")
+        self.assertContains(self.client.get(reverse("cobranca-nova", args=[self.parcela.pk])), "Nenhuma conta bancária")
 
-    def test_tela_de_configuracao(self):
-        ConfiguracaoCobranca.objects.all().delete()
-        self.client.force_login(self.admin)
-        resposta = self.client.post(reverse("banco-configuracao"), {
-            "provedor": "asaas", "ambiente": "sandbox", "api_key": "$aact_outra_chave_0987654321", "ativa": "on",
-            "multa_percentual": "2", "juros_mensal": "1", "dias_vencimento_padrao": "3",
-        })
-        self.assertRedirects(resposta, reverse("banco-configuracao"), fetch_redirect_response=False)
-        config = ConfiguracaoCobranca.objects.get()
-        self.assertEqual(config.api_key_hint, "4321")
-        self.assertTrue(config.webhook_token)
-        pagina = self.client.get(reverse("banco-configuracao"))
-        self.assertContains(pagina, config.webhook_token)
-        self.assertNotContains(pagina, "$aact_outra_chave")
-        invalido = self.client.post(reverse("banco-configuracao"), {
-            "provedor": "asaas", "ambiente": "sandbox", "ativa": "on", "multa_percentual": "5", "juros_mensal": "1",
-            "dias_vencimento_padrao": "3",
-        })
-        self.assertEqual(invalido.status_code, 200)
+
+OFX = """OFXHEADER:100
+DATA:OFXSGML
+<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKACCTFROM><BANKID>341<BRANCHID>1234<ACCTID>56789-0</BANKACCTFROM>
+<BANKTRANLIST>
+<STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20261128100000[-3:BRT]<TRNAMT>500.00<FITID>A1<MEMO>PIX RECEBIDO MARIA CLIENTE</STMTTRN>
+<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261128<TRNAMT>-80.00<FITID>A2<MEMO>TARIFA</STMTTRN>
+<STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20261127<TRNAMT>1234.56<FITID>A3<MEMO>TED JOSE</STMTTRN>
+</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>
+"""
+
+
+class ConciliacaoTests(CobrancaBase):
+    def test_ofx_sugere_e_baixa_uma_vez(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from financeiro.conciliacao import ler_ofx
+
+        banco, creditos = ler_ofx(OFX.encode("cp1252"))
+        self.assertEqual(banco, "341-1234-56789-0")
+        self.assertEqual([(c.fitid, c.valor) for c in creditos], [("A1", Decimal("500.00")), ("A3", Decimal("1234.56"))])
+        self.client.force_login(self.manager)
+        self.client.post(reverse("conciliacao"), {"ofx": SimpleUploadedFile("extrato.ofx", OFX.encode())})
+        pagina = self.client.get(reverse("conciliacao"))
+        self.assertContains(pagina, "Maria Cliente — vence")
+        self.assertContains(pagina, "Nenhuma parcela em aberto com este valor")
+        self.client.post(reverse("conciliacao"), {"acao": "confirmar", "parcela_0": str(self.parcela.pk), "parcela_1": "ignorar"})
+        self.parcela.refresh_from_db()
+        self.assertEqual(self.parcela.status_pagamento, "pago")
+        self.assertEqual(self.parcela.pagamentos.get().metodo_pagamento, "pix")
+        self.client.post(reverse("conciliacao"), {"acao": "confirmar", "parcela_0": str(self.parcela.pk)})
+        self.assertEqual(self.parcela.pagamentos.count(), 1)
+        self.assertContains(self.client.get(reverse("conciliacao")), "Já conciliado")
+        self.assertContains(self.client.post(reverse("conciliacao"), {"ofx": SimpleUploadedFile("x.txt", b"oi")}, follow=True), "não parece um extrato OFX")
 
 
 class DataJudTests(Base):

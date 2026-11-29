@@ -545,6 +545,7 @@ class TaxaCartaoForm(ERPModelForm):
 
 
 class CobrancaForm(forms.Form):
+    conta = forms.TypedChoiceField(label="Banco / conta", coerce=int)
     forma = forms.ChoiceField(label="Forma de pagamento", widget=forms.RadioSelect)
     parcelas = forms.TypedChoiceField(label="Parcelas no cartão", coerce=int, initial=1)
     repassar_taxa = forms.BooleanField(
@@ -552,10 +553,14 @@ class CobrancaForm(forms.Form):
         help_text="O cliente paga a mais para o escritório receber o valor cheio da parcela.",
     )
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, contas=(), inicial=None, **kwargs):
         from financeiro.models import Cobranca
 
         super().__init__(*args, **kwargs)
+        self.fields["conta"].choices = [(c.pk, f"{c}{' (testes)' if c.ambiente == 'sandbox' else ''}") for c in contas]
+        self.fields["conta"].widget.attrs["class"] = "form-select"
+        if inicial:
+            self.fields["conta"].initial = inicial.pk
         self.fields["forma"].choices = Cobranca.Forma.choices
         self.fields["forma"].initial = Cobranca.Forma.LIVRE
         parcelas = list(TaxaCartao.objects.values_list("parcelas", flat=True)) or [1]

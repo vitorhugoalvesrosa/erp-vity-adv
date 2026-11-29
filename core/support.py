@@ -120,14 +120,26 @@ ARTIGOS = [
     Artigo(
         "cobrancas",
         "Cobrança por boleto, Pix ou cartão (baixa automática)",
-        "Em Financeiro → Contas a receber, clique em “Gerar cobrança” na parcela e escolha boleto, Pix, cartão "
-        "(com parcelas) ou deixar o cliente escolher. No cartão, a tabela mostra quanto você recebe e permite "
+        "Em Financeiro → Contas a receber, clique em “Gerar cobrança” na parcela, escolha o banco (Asaas, Banco "
+        "Inter, Mercado Pago ou Efí, conforme as contas conectadas) e a forma: boleto, Pix, cartão (com parcelas) ou "
+        "deixar o cliente escolher. No cartão, a tabela mostra quanto você recebe e permite "
         "repassar a taxa ao cliente. Depois, copie o link, a linha digitável ou o Pix, ou use “Enviar pelo "
         "WhatsApp”. Quando o cliente paga, o banco avisa o sistema: a parcela fica paga, a tarifa do banco vai "
         "para Contas a pagar e as comissões dos parceiros são geradas. Acompanhe em Financeiro → Cobranças.",
         perm="financeiro.view_cobranca",
-        palavras="boleto pix cartao cobranca cobrar banco asaas baixa automatica link pagamento parcela",
+        palavras="boleto pix cartao cobranca cobrar banco asaas inter mercado pago efi baixa automatica link pagamento parcela",
         url_name="cobrancas",
+    ),
+    Artigo(
+        "conciliacao-ofx",
+        "Baixa pelo extrato bancário (OFX) — qualquer banco",
+        "Para bancos sem integração (Itaú, Bradesco, Banco do Brasil, Caixa, Santander, Sicoob, Nubank…), exporte o "
+        "extrato em OFX no internet banking e envie em Contas a receber → “Baixar pelo extrato (OFX)”. O sistema "
+        "sugere a parcela em aberto de mesmo valor para cada crédito; confira e clique em “Confirmar baixas”. "
+        "Créditos já usados não são baixados de novo.",
+        perm="financeiro.change_contareceber",
+        palavras="extrato ofx conciliacao conciliar baixa banco itau bradesco caixa santander sicoob nubank credito",
+        url_name="conciliacao",
     ),
     Artigo(
         "taxas-cartao",

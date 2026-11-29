@@ -475,19 +475,35 @@ class TaxaCartao(models.Model):
 
 
 class ConfiguracaoCobranca(models.Model):
-    """Conta no banco/plataforma de cobrança (boleto, Pix e cartão com baixa automática)."""
+    """Conta em um banco/plataforma de cobrança (boleto, Pix e cartão com baixa automática).
+
+    Pode haver várias contas (ex.: Inter para boleto/Pix e Mercado Pago para cartão); uma é a padrão.
+    """
 
     class Provedor(models.TextChoices):
-        ASAAS = "asaas", "Asaas (boleto, Pix e cartão)"
+        ASAAS = "asaas", "Asaas"
+        INTER = "inter", "Banco Inter"
+        MERCADOPAGO = "mercadopago", "Mercado Pago"
+        EFI = "efi", "Efí (antiga Gerencianet)"
 
     class Ambiente(models.TextChoices):
         SANDBOX = "sandbox", "Testes (sandbox)"
         PRODUCAO = "producao", "Produção"
 
+    nome = models.CharField("Apelido da conta", max_length=60, blank=True, help_text="Ex.: Inter — conta principal.")
     provedor = models.CharField("Banco / plataforma", max_length=20, choices=Provedor.choices, default=Provedor.ASAAS)
     ambiente = models.CharField("Ambiente", max_length=10, choices=Ambiente.choices, default=Ambiente.SANDBOX)
+    padrao = models.BooleanField("Conta padrão", default=False, help_text="Sugerida ao gerar cobranças.")
     api_key_encrypted = models.BinaryField(editable=False, default=bytes)
     api_key_hint = models.CharField(max_length=8, blank=True, editable=False)
+    client_id = models.CharField("Client ID", max_length=200, blank=True)
+    client_secret_encrypted = models.BinaryField(editable=False, default=bytes)
+    certificado_encrypted = models.BinaryField(editable=False, default=bytes)
+    chave_privada_encrypted = models.BinaryField(editable=False, default=bytes)
+    certificado_info = models.CharField(max_length=255, blank=True, editable=False)
+    conta_corrente = models.CharField(
+        "Conta corrente", max_length=20, blank=True, help_text="Banco Inter: só se a aplicação atender mais de uma conta."
+    )
     webhook_token = models.CharField(max_length=64, editable=False, default="")
     ativa = models.BooleanField("Integração ativa", default=True)
     multa_percentual = models.DecimalField(
@@ -506,21 +522,36 @@ class ConfiguracaoCobranca(models.Model):
     atualizado_em = models.DateTimeField(auto_now=True)
 
     class Meta:
-        verbose_name = "Configuração de cobrança"
-        verbose_name_plural = "Configuração de cobrança"
+        ordering = ["-padrao", "nome", "pk"]
+        verbose_name = "Conta de cobrança"
+        verbose_name_plural = "Contas de cobrança"
 
     def __str__(self):
-        return f"{self.get_provedor_display()} — {self.get_ambiente_display()}"
+        return self.nome or f"{self.get_provedor_display()} — {self.get_ambiente_display()}"
 
     @property
     def tem_chave(self):
-        return bool(self.api_key_encrypted)
+        """Tem as credenciais mínimas para falar com o banco."""
+        if self.provedor in (self.Provedor.ASAAS, self.Provedor.MERCADOPAGO):
+            return bool(self.api_key_encrypted)
+        if self.provedor == self.Provedor.INTER:
+            return bool(self.client_id and self.client_secret_encrypted and self.certificado_encrypted and self.chave_privada_encrypted)
+        return bool(self.client_id and self.client_secret_encrypted)
+
+    @property
+    def utilizavel(self):
+        return self.ativa and self.tem_chave
 
     def clean(self):
         if self.multa_percentual is not None and not (0 <= self.multa_percentual <= 2):
             raise ValidationError({"multa_percentual": "A multa deve ficar entre 0 e 2%."})
         if self.juros_mensal is not None and not (0 <= self.juros_mensal <= 1):
             raise ValidationError({"juros_mensal": "Os juros devem ficar entre 0 e 1% ao mês."})
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        if self.padrao:
+            ConfiguracaoCobranca.objects.exclude(pk=self.pk).filter(padrao=True).update(padrao=False)
 
 
 class Cobranca(models.Model):
@@ -542,6 +573,9 @@ class Cobranca(models.Model):
 
     conta_receber = models.ForeignKey(
         ContaReceber, on_delete=models.CASCADE, related_name="cobrancas", verbose_name="Parcela"
+    )
+    configuracao = models.ForeignKey(
+        ConfiguracaoCobranca, on_delete=models.PROTECT, null=True, related_name="cobrancas", verbose_name="Conta"
     )
     provedor = models.CharField(max_length=20, default=ConfiguracaoCobranca.Provedor.ASAAS)
     forma = models.CharField("Forma de pagamento", max_length=10, choices=Forma.choices, default=Forma.LIVRE)
@@ -588,6 +622,11 @@ class Cobranca(models.Model):
         return f"erp-cr-{self.conta_receber_id}-cob-{self.pk}"
 
     @property
+    def descricao(self):
+        parcela = self.conta_receber
+        return f"Parcela de {parcela.data_vencimento:%d/%m/%Y} — pedido {parcela.pedido_venda_id}"[:200]
+
+    @property
     def em_aberto(self):
         return self.status in (self.Status.PENDENTE, self.Status.VENCIDA)
 
@@ -596,11 +635,36 @@ class ClienteCobranca(models.Model):
     """Cadastro do cliente na plataforma de cobrança (evita duplicar o cliente lá)."""
 
     conta = models.ForeignKey(Conta, on_delete=models.CASCADE, related_name="cadastros_cobranca")
-    provedor = models.CharField(max_length=20)
-    ambiente = models.CharField(max_length=10)
+    configuracao = models.ForeignKey(ConfiguracaoCobranca, on_delete=models.CASCADE, related_name="clientes")
     id_externo = models.CharField(max_length=60)
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=["conta", "provedor", "ambiente"], name="cliente_cobranca_unico"),
+            models.UniqueConstraint(fields=["conta", "configuracao"], name="cliente_cobranca_unico"),
         ]
+
+
+class TransacaoConciliada(models.Model):
+    """Crédito do extrato bancário (OFX) já usado para dar baixa numa parcela: evita baixa em dobro."""
+
+    banco = models.CharField("Banco/conta do extrato", max_length=60, blank=True)
+    fitid = models.CharField("ID da transação no extrato", max_length=120)
+    data = models.DateField("Data")
+    valor = models.DecimalField("Valor", max_digits=12, decimal_places=2)
+    descricao = models.CharField("Descrição no extrato", max_length=255, blank=True)
+    conta_receber = models.ForeignKey(
+        ContaReceber, on_delete=models.SET_NULL, null=True, blank=True, related_name="conciliacoes"
+    )
+    pagamento = models.ForeignKey(Pagamento, on_delete=models.SET_NULL, null=True, blank=True, related_name="conciliacoes")
+    ignorada = models.BooleanField("Marcada como não sendo de cliente", default=False)
+    conciliado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+    conciliado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-data", "-pk"]
+        verbose_name = "Transação conciliada"
+        verbose_name_plural = "Transações conciliadas"
+        constraints = [models.UniqueConstraint(fields=["banco", "fitid"], name="transacao_conciliada_unica")]
+
+    def __str__(self):
+        return f"{self.data:%d/%m/%Y} R$ {self.valor} — {self.descricao}"

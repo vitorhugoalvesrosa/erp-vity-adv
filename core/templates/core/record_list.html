@@ -40,7 +40,10 @@
             <div class="list-notice-actions"><a class="button button-secondary" href="{% url 'simulador-cartao' %}">Abrir o simulador</a></div>
         </div>
     {% elif active_module == "recebiveis" %}
-        <div class="list-notice-actions"><a class="button button-secondary" href="{% url 'cobrancas' %}"><svg class="icon" aria-hidden="true"><use href="#icon-receivable"></use></svg> Cobranças emitidas</a></div>
+        <div class="list-notice-actions">
+            <a class="button button-secondary" href="{% url 'cobrancas' %}"><svg class="icon" aria-hidden="true"><use href="#icon-receivable"></use></svg> Cobranças emitidas</a>
+            {% if perms.financeiro.change_contareceber %}<a class="button button-secondary" href="{% url 'conciliacao' %}"><svg class="icon" aria-hidden="true"><use href="#icon-download"></use></svg> Baixar pelo extrato (OFX)</a>{% endif %}
+        </div>
     {% elif active_module == "advogados" %}
         <div class="list-notice-actions"><a class="button button-secondary" href="{% url 'djen-consultas' %}"><svg class="icon" aria-hidden="true"><use href="#icon-search"></use></svg> Processos encontrados no DJEN</a></div>
     {% endif %}

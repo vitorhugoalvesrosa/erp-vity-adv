@@ -421,53 +421,112 @@ class AIConfigurationForm(forms.ModelForm):
 
 
 class ConfiguracaoCobrancaForm(forms.ModelForm):
+    """Conta bancária de cobrança. Os campos de credencial mudam conforme o banco escolhido."""
+
     api_key = forms.CharField(
-        label="Chave de API",
-        required=False,
-        strip=True,
+        label="Chave de API / Access Token", required=False, strip=True,
         widget=forms.PasswordInput(attrs={"autocomplete": "off", "class": "form-control", "spellcheck": "false"}),
-        help_text="No Asaas: Integrações → Chaves de API. Criptografada no banco e nunca exibida. Em branco, mantém a atual.",
     )
+    client_secret = forms.CharField(
+        label="Client Secret", required=False, strip=True,
+        widget=forms.PasswordInput(attrs={"autocomplete": "off", "class": "form-control", "spellcheck": "false"}),
+    )
+    certificado = forms.FileField(label="Certificado da aplicação (.crt)", required=False)
+    chave_privada = forms.FileField(label="Chave da aplicação (.key)", required=False)
 
     class Meta:
         model = ConfiguracaoCobranca
-        fields = ("provedor", "ambiente", "api_key", "ativa", "multa_percentual", "juros_mensal", "dias_vencimento_padrao")
+        fields = (
+            "nome", "ambiente", "client_id", "conta_corrente", "padrao", "ativa",
+            "multa_percentual", "juros_mensal", "dias_vencimento_padrao",
+        )
         widgets = {
-            "provedor": forms.Select(attrs={"class": "form-select"}),
+            "nome": forms.TextInput(attrs={"class": "form-control"}),
             "ambiente": forms.Select(attrs={"class": "form-select"}),
+            "client_id": forms.TextInput(attrs={"class": "form-control", "autocomplete": "off", "spellcheck": "false"}),
+            "conta_corrente": forms.TextInput(attrs={"class": "form-control"}),
             "multa_percentual": forms.NumberInput(attrs={"class": "form-control", "step": "0.01"}),
             "juros_mensal": forms.NumberInput(attrs={"class": "form-control", "step": "0.01"}),
             "dias_vencimento_padrao": forms.NumberInput(attrs={"class": "form-control"}),
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, provedor, **kwargs):
+        from financeiro.bancos import PROVEDORES
+
         super().__init__(*args, **kwargs)
-        if self.instance.pk and self.instance.api_key_hint:
+        self.provedor = provedor
+        self.banco = PROVEDORES[provedor]
+        campos = set(self.banco.campos)
+        for nome in ("api_key", "client_id", "client_secret", "certificado", "chave_privada", "conta_corrente"):
+            if nome not in campos:
+                del self.fields[nome]
+        instancia = self.instance
+        dica = "Criptografado no banco e nunca exibido. Em branco, mantém o atual."
+        if "api_key" in self.fields:
             self.fields["api_key"].help_text = (
-                f"Chave atual termina em …{self.instance.api_key_hint}. Em branco, mantém a chave atual."
+                f"Atual termina em …{instancia.api_key_hint}. {dica}" if instancia.pk and instancia.api_key_encrypted else
+                ("No Asaas: Integrações → Chaves de API." if provedor == "asaas" else "Mercado Pago: Credenciais → Access Token.")
             )
+        if "client_secret" in self.fields:
+            self.fields["client_secret"].help_text = dica if instancia.client_secret_encrypted else "Fornecido junto com o Client ID."
+        if "certificado" in self.fields:
+            self.fields["certificado"].help_text = instancia.certificado_info or "Arquivo .crt baixado na criação da integração."
+            self.fields["chave_privada"].help_text = "Enviada." if instancia.chave_privada_encrypted else "Arquivo .key baixado junto com o certificado."
+        self.fields["nome"].initial = self.fields["nome"].initial or self.banco.nome
+
+    def _ler_pem(self, campo, marcador):
+        arquivo = self.cleaned_data.get(campo)
+        if not arquivo:
+            return None
+        if arquivo.size > 64 * 1024:
+            self.add_error(campo, "Arquivo grande demais.")
+            return None
+        conteudo = arquivo.read()
+        if marcador.encode() not in conteudo:
+            self.add_error(campo, "Arquivo inválido: envie o arquivo em formato PEM (texto começando com -----BEGIN).")
+            return None
+        return conteudo
 
     def clean(self):
-        cleaned_data = super().clean()
-        api_key = cleaned_data.get("api_key")
-        if not api_key and not self.instance.tem_chave:
-            self.add_error("api_key", "Informe a chave de API.")
-        if api_key:
-            if len(api_key) < 20 or any(char.isspace() for char in api_key):
+        cleaned = super().clean()
+        inst = self.instance
+        if "api_key" in self.fields:
+            chave = cleaned.get("api_key")
+            if not chave and not inst.api_key_encrypted:
+                self.add_error("api_key", "Informe a chave.")
+            if chave and (len(chave) < 20 or any(ch.isspace() for ch in chave)):
                 self.add_error("api_key", "A chave informada não parece válida.")
+        if "client_id" in self.fields and not cleaned.get("client_id"):
+            self.add_error("client_id", "Informe o Client ID.")
+        if "client_secret" in self.fields and not cleaned.get("client_secret") and not inst.client_secret_encrypted:
+            self.add_error("client_secret", "Informe o Client Secret.")
+        if "certificado" in self.fields:
+            self._certificado = self._ler_pem("certificado", "-----BEGIN CERTIFICATE")
+            self._chave = self._ler_pem("chave_privada", "PRIVATE KEY")
+            if not self._certificado and not inst.certificado_encrypted and "certificado" not in self.errors:
+                self.add_error("certificado", "Envie o certificado da aplicação.")
+            if not self._chave and not inst.chave_privada_encrypted and "chave_privada" not in self.errors:
+                self.add_error("chave_privada", "Envie a chave da aplicação.")
+        if any(cleaned.get(c) for c in ("api_key", "client_secret")) or getattr(self, "_certificado", None):
             try:
                 validate_encryption_key()
             except ImproperlyConfigured as exc:
-                self.add_error("api_key", str(exc))
-        return cleaned_data
+                raise forms.ValidationError(str(exc)) from exc
+        return cleaned
 
     def save(self, commit=True):
-        from financeiro.cobranca import garantir_webhook_token, salvar_chave
+        from financeiro.cobranca import garantir_webhook_token, salvar_chave, salvar_segredos
 
         instance = super().save(commit=False)
-        api_key = self.cleaned_data.get("api_key")
-        if api_key:
-            salvar_chave(instance, api_key)
+        instance.provedor = self.provedor
+        if self.cleaned_data.get("api_key"):
+            salvar_chave(instance, self.cleaned_data["api_key"])
+        salvar_segredos(
+            instance, client_secret=self.cleaned_data.get("client_secret"),
+            certificado=getattr(self, "_certificado", None), chave_privada=getattr(self, "_chave", None),
+        )
+        if not ConfiguracaoCobranca.objects.exclude(pk=instance.pk).exists():
+            instance.padrao = True  # a primeira conta vira a padrão
         if commit:
             instance.save()
             garantir_webhook_token(instance)

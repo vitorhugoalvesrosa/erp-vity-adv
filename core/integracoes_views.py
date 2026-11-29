@@ -66,7 +66,8 @@ def integracoes(request):
 
     apis = {i.servico: i for i in IntegracaoAPI.objects.all()}
     ia = AIConfiguration.objects.first()
-    banco = ConfiguracaoCobranca.objects.first()
+    contas_banco = list(ConfiguracaoCobranca.objects.all())
+    banco = next((c for c in contas_banco if c.padrao), contas_banco[0] if contas_banco else None)
     whatsapp = WhatsAppConfiguration.objects.first()
     smtp = SMTPConfiguration.objects.first()
     certificado = A1Certificate.objects.first()
@@ -74,10 +75,10 @@ def integracoes(request):
     datajud = apis.get("datajud")
     autentique_cfg = apis.get("autentique")
     cards = [
-        {"grupo": "Financeiro", "titulo": "Banco e cobranças (Asaas)", "icone": "receivable", "url": reverse("banco-configuracao"),
-         "descricao": "Boleto, Pix e cartão com baixa automática nas Contas a receber.",
+        {"grupo": "Financeiro", "titulo": "Banco e cobranças", "icone": "receivable", "url": reverse("banco-configuracao"),
+         "descricao": "Asaas, Banco Inter, Mercado Pago ou Efí (uma ou várias contas) para boleto, Pix e cartão com baixa automática; qualquer outro banco por extrato OFX.",
          "status": _status(bool(banco and banco.tem_chave), banco and banco.ultimo_teste_em, banco and banco.ultimo_teste_ok,
-                           str(banco) if banco else "")},
+                           f"{len(contas_banco)} conta(s) · padrão: {banco}" if banco else "")},
         {"grupo": "Documentos", "titulo": "Autentique (assinatura eletrônica)", "icone": "pen", "url": reverse("integracao-api", args=["autentique"]),
          "descricao": SERVICOS["autentique"]["descricao"],
          "status": _status(bool(autentique_cfg and autentique_cfg.tem_chave), autentique_cfg and autentique_cfg.ultimo_teste_em,

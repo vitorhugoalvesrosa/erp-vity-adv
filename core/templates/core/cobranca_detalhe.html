@@ -58,7 +58,7 @@
                     {% endif %}
                     {% if cobranca.pix_qrcode %}<img class="pix-qrcode" src="data:image/png;base64,{{ cobranca.pix_qrcode }}" alt="QR Code Pix da cobrança" width="200" height="200">{% endif %}
                     <div class="page-heading-actions">
-                        {% if cobranca.link_boleto %}<a class="button button-secondary" href="{{ cobranca.link_boleto }}" target="_blank" rel="noopener noreferrer">PDF do boleto ↗</a>{% endif %}
+                        {% if cobranca.link_boleto %}<a class="button button-secondary" href="{{ cobranca.link_boleto }}" target="_blank" rel="noopener noreferrer">PDF do boleto ↗</a>{% elif cobranca.provedor == "inter" %}<a class="button button-secondary" href="{% url 'cobranca-pdf' pk=cobranca.pk %}" target="_blank" rel="noopener">PDF do boleto</a>{% endif %}
                         {% if whatsapp %}<a class="button" href="{{ whatsapp }}" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#icon-phone-chat"></use></svg> Enviar pelo WhatsApp</a>{% endif %}
                     </div>
                 </div>
@@ -70,6 +70,7 @@
             <dl class="detail-list">
                 <dt>Parcela</dt><dd>R$ {{ cobranca.conta_receber.valor_parcela|floatformat:"2g" }} · vencimento original {{ cobranca.conta_receber.data_vencimento|date:"d/m/Y" }} · {{ cobranca.conta_receber.get_status_pagamento_display }}</dd>
                 {% if cobranca.taxa_percentual %}<dt>Taxa do cartão</dt><dd>{{ cobranca.taxa_percentual }}%{% if cobranca.taxa_repassada %} (repassada ao cliente){% endif %}</dd>{% endif %}
+                <dt>Banco</dt><dd>{{ cobranca.configuracao|default:cobranca.provedor }}</dd>
                 <dt>ID no banco</dt><dd class="num">{{ cobranca.id_externo|default:"—" }}</dd>
                 <dt>Gerada por</dt><dd>{{ cobranca.criado_por.get_full_name|default:cobranca.criado_por.username|default:"—" }} em {{ cobranca.criado_em|date:"d/m/Y H:i" }}</dd>
             </dl>

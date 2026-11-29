@@ -1,0 +1,64 @@
+{% extends "core/base.html" %}
+
+{% block content %}
+    <header class="page-heading">
+        <div>
+            <p class="eyebrow">Financeiro · Contas a receber</p>
+            <h1>Conciliação por extrato</h1>
+            <p>Funciona com qualquer banco: exporte o extrato em <strong>OFX</strong> no internet banking e envie aqui. O ERP sugere a parcela em aberto de mesmo valor para cada crédito; você confere e confirma a baixa.</p>
+        </div>
+        <a class="button button-secondary" href="{% url 'record-list' module='recebiveis' %}">Voltar</a>
+    </header>
+
+    <section class="panel">
+        <form class="anexo-form" method="post" enctype="multipart/form-data">
+            {% csrf_token %}
+            <input class="form-control" type="file" name="ofx" accept=".ofx,.OFX" required aria-label="Extrato OFX">
+            <span class="muted">Itaú, Bradesco, BB, Caixa, Santander, Sicoob, Sicredi, Inter, Nubank…: procure “Exportar extrato → OFX/Money”.</span>
+            <button class="button" type="submit">Ler extrato</button>
+        </form>
+    </section>
+
+    {% if creditos %}
+        <form method="post">
+            {% csrf_token %}
+            <section class="panel">
+                <div class="panel-header">
+                    <div><h2>Créditos do extrato</h2><p>{% if banco %}Conta {{ banco }} · {% endif %}{{ pendentes }} a conciliar, {{ com_sugestao }} com parcela sugerida.</p></div>
+                    <button class="text-link row-action-button" type="submit" name="acao" value="limpar" formnovalidate>Descartar extrato</button>
+                </div>
+                <div class="table-wrap">
+                    <table class="data-table data-table-stack">
+                        <thead><tr><th>Data</th><th>Descrição no extrato</th><th>Valor</th><th>Dar baixa em</th></tr></thead>
+                        <tbody>
+                            {% for credito in creditos %}
+                                <tr>
+                                    <td class="num" data-label="Data">{{ credito.data|date:"d/m/Y" }}</td>
+                                    <td data-label="Descrição">{{ credito.descricao|default:"—" }}</td>
+                                    <td class="num" data-label="Valor">R$ {{ credito.valor|floatformat:"2g" }}</td>
+                                    <td data-label="Dar baixa em">
+                                        {% if credito.ja_conciliada %}
+                                            <span class="badge badge-success">Já conciliado</span>
+                                        {% else %}
+                                            <select class="form-select" name="parcela_{{ forloop.counter0 }}" aria-label="Parcela para o crédito de {{ credito.data|date:'d/m' }}">
+                                                <option value="">Não fazer nada agora</option>
+                                                {% for parcela in credito.sugestoes %}
+                                                    <option value="{{ parcela.pk }}"{% if forloop.first %} selected{% endif %}>{{ parcela.conta.nome }} — vence {{ parcela.data_vencimento|date:"d/m/Y" }}</option>
+                                                {% endfor %}
+                                                <option value="ignorar">Não é de cliente (ignorar)</option>
+                                            </select>
+                                            {% if not credito.sugestoes %}<small class="cell-sub">Nenhuma parcela em aberto com este valor.</small>{% endif %}
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <div class="form-actions">
+                    <button class="button" type="submit" name="acao" value="confirmar">Confirmar baixas selecionadas</button>
+                </div>
+            </section>
+        </form>
+    {% endif %}
+{% endblock %}

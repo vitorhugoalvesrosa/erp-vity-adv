@@ -204,17 +204,28 @@ Todas as conexões externas ficam em **Administração → Integrações e APIs*
 
 | Integração | Para quê | Onde no código |
 | --- | --- | --- |
-| Banco e cobranças (Asaas) | boleto, Pix e cartão com baixa automática | `financeiro/cobranca.py`, `core/cobrancas_views.py` |
+| Banco e cobranças | boleto, Pix e cartão com baixa automática: Asaas, Banco Inter, Mercado Pago e Efí (várias contas ao mesmo tempo); qualquer outro banco por extrato OFX | `financeiro/bancos/`, `financeiro/cobranca.py`, `financeiro/conciliacao.py` |
 | Autentique | o cliente assina PDFs pelo link, e-mail ou WhatsApp | `juridico/autentique.py`, `core/assinaturas_views.py` |
 | Certificado A1 (ICP-Brasil) | o escritório assina PDFs (PAdES, conferível em validar.iti.gov.br) | `juridico/assinatura_icp.py` |
 | DataJud (CNJ) | andamento de processos de qualquer tribunal, pelo número CNJ | `juridico/datajud.py` |
 | DJEN | busca de processos por OAB | `juridico/djen.py` |
 | WhatsApp, e-mail e IA | já existentes; agora também listados aqui | — |
 
-### Cobrança bancária (Asaas)
+### Cobrança bancária (vários bancos)
 
-- Em Contas a receber, "Gerar cobrança" na parcela: boleto, Pix, cartão (1x a 10x) ou o cliente escolhe. Multa e juros vêm da configuração (máximos legais de 2% e 1% ao mês).
-- O webhook `/app/cobrancas/webhook/` (header `asaas-access-token`) marca a parcela como paga, registra o pagamento, lança a tarifa do banco em Contas a pagar e dispara as comissões; estorno desfaz. `python manage.py sincronizar_cobrancas` consulta as cobranças em aberto, caso algum aviso se perca.
+| Banco | Boleto | Pix | Cartão | Credenciais |
+| --- | --- | --- | --- | --- |
+| Asaas | sim | sim | até 21x | chave de API |
+| Banco Inter | sim (com QR Pix) | sim | não | Client ID/Secret + certificado `.crt` e `.key` (mTLS) |
+| Mercado Pago | sim | sim | link, até 12x | Access Token |
+| Efí (Gerencianet) | sim (bolix) | sim | link | Client ID/Secret da API de Cobranças |
+| Qualquer outro | — | — | — | extrato OFX (conciliação) |
+
+- Conecte uma ou várias contas em Administração → Integrações e APIs → Banco e cobranças; uma é a padrão e cada cobrança escolhe a conta. A tela de emissão só mostra as formas que o banco escolhido aceita.
+- Cada conta tem o próprio webhook `/app/cobrancas/webhook/<conta>/<token>/`. Avisos que não são assinados pelo banco (Inter, Mercado Pago, Efí) são confirmados consultando a API antes da baixa.
+- Na baixa: parcela paga, pagamento registrado, tarifa em Contas a pagar e comissões geradas; estorno desfaz. `python manage.py sincronizar_cobrancas` consulta as cobranças em aberto, caso algum aviso se perca.
+- **Conciliação OFX** (`/app/recebiveis/conciliacao/`): para bancos sem API, o extrato exportado do internet banking dá baixa nas parcelas de mesmo valor, com confirmação; cada crédito (FITID) só é usado uma vez.
+- Para incluir outro banco, crie um provedor em `financeiro/bancos/` seguindo `base.Provedor` e registre em `financeiro/bancos/__init__.py`.
 - Comece no ambiente de testes (sandbox) e troque para produção quando validar.
 
 ### Taxas do cartão
