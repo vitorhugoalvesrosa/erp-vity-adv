@@ -59,7 +59,7 @@ class SuporteTests(TestCase):
 
         nada = self.client.post(reverse("ajuda-perguntar"), {"pergunta": "xyzw"}).json()
         self.assertEqual(nada["artigos"], [])
-        self.assertIn("administrador", nada["resposta_html"])
+        self.assertIn("Falar com um atendente", nada["resposta_html"])
 
     def test_com_ia_usa_os_artigos_e_guarda_o_historico(self):
         self.ligar_ia()

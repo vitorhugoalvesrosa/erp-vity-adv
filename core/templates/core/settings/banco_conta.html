@@ -1,0 +1,75 @@
+{% extends "core/base.html" %}
+
+{% block content %}
+    <header class="page-heading">
+        <div>
+            <p class="eyebrow">Administração · Banco e cobranças</p>
+            <h1>{% if config %}{{ config }}{% else %}Conectar {{ banco.nome }}{% endif %}</h1>
+            <p>{{ banco.descricao }}</p>
+        </div>
+        <a class="button button-secondary" href="{% url 'banco-configuracao' %}">Voltar aos bancos</a>
+    </header>
+
+    {% if config %}
+        <section class="ai-status-grid" aria-label="Situação da conta">
+            <article class="panel ai-status-card">
+                <span class="ai-status-label">Conexão</span>
+                {% if not config.ativa %}<span class="badge badge-warning">Desativada</span>
+                {% elif not config.tem_chave %}<span class="badge badge-danger">Sem credenciais</span>
+                {% elif config.ultimo_teste_em and config.ultimo_teste_ok %}<span class="badge badge-success">Conectada</span><p>{{ config.ultimo_teste_mensagem }}</p>
+                {% elif config.ultimo_teste_em %}<span class="badge badge-danger">Falha no teste</span><p>{{ config.ultimo_teste_mensagem }}</p>
+                {% else %}<span class="badge badge-info">Salva, não testada</span>{% endif %}
+                <form method="post" class="ai-status-action">
+                    {% csrf_token %}
+                    <button class="button button-secondary" type="submit" name="action" value="test">Testar conexão</button>
+                    {% if not config.padrao %}<button class="button button-secondary" type="submit" name="action" value="padrao">Tornar padrão</button>{% endif %}
+                </form>
+            </article>
+            <article class="panel ai-status-card">
+                <span class="ai-status-label">Webhook (baixa automática)</span>
+                <p><code class="copy-field">{{ webhook_url }}</code></p>
+                <form method="post" class="ai-status-action">
+                    {% csrf_token %}
+                    {% if banco.codigo == "inter" %}<button class="button button-secondary" type="submit" name="action" value="registrar-webhook">Registrar webhook no banco</button>{% endif %}
+                    <button class="text-link row-action-button" type="submit" name="action" value="novo-token" onclick="return confirm('Gerar nova URL? A atual deixa de funcionar.');">Gerar nova URL</button>
+                </form>
+                {% if banco.codigo == "asaas" %}<p class="helptext">No Asaas, cole esta URL no webhook de Cobranças. O campo “token de autenticação” pode ficar em branco: o token já está na URL.</p>{% endif %}
+            </article>
+        </section>
+    {% endif %}
+
+    <div class="ai-settings-layout">
+        <section class="panel record-form-panel">
+            <form method="post" enctype="multipart/form-data" novalidate>
+                {% csrf_token %}
+                {% if form.non_field_errors %}<div class="form-error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+                <h2 class="form-section-title">Conta e credenciais</h2>
+                <div class="form-grid">
+                    {% for field in form %}{% if field.name in "nome ambiente api_key client_id client_secret certificado chave_privada conta_corrente" %}{% include "core/settings/_field.html" with wide=False %}{% endif %}{% endfor %}
+                </div>
+                <h2 class="form-section-title">Boleto e Pix</h2>
+                <div class="form-grid">
+                    {% for field in form %}{% if field.name in "multa_percentual juros_mensal dias_vencimento_padrao" %}{% include "core/settings/_field.html" with wide=False %}{% endif %}{% endfor %}
+                </div>
+                <div class="toggle-list">
+                    <label class="toggle-row" for="{{ form.padrao.id_for_label }}">{{ form.padrao }}<span><strong>{{ form.padrao.label }}</strong><small>{{ form.padrao.help_text }}</small></span></label>
+                    <label class="toggle-row" for="{{ form.ativa.id_for_label }}">{{ form.ativa }}<span><strong>{{ form.ativa.label }}</strong><small>Desligada, não aparece ao gerar cobranças; os avisos de pagamento continuam dando baixa.</small></span></label>
+                </div>
+                <div class="form-actions">
+                    <a class="button button-secondary" href="{% url 'banco-configuracao' %}">Cancelar</a>
+                    <button class="button" type="submit">Salvar conta</button>
+                </div>
+            </form>
+        </section>
+        <aside class="ai-help">
+            <section class="panel ai-help-card">
+                <h2>Como conectar o {{ banco.nome }}</h2>
+                <ol class="ai-steps">{% for passo in banco.passos %}<li>{{ passo }}</li>{% endfor %}</ol>
+                {% if banco.exige_endereco %}<p class="helptext">Este banco exige o endereço completo do cliente (endereço, cidade, UF e CEP) para emitir boleto.</p>{% endif %}
+            </section>
+            {% if config %}
+                <form method="post" action="{% url 'banco-conta-remover' pk=config.pk %}" class="ai-disconnect" onsubmit="return confirm('Remover esta conta e apagar as credenciais?');">{% csrf_token %}<button class="text-link text-danger row-action-button" type="submit">Remover conta e apagar credenciais</button></form>
+            {% endif %}
+        </aside>
+    </div>
+{% endblock %}

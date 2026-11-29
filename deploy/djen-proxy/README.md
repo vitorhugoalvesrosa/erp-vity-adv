@@ -22,3 +22,8 @@ Salve. O Render reinicia o serviço e o botão **Buscar processos no DJEN** pass
 
 A função só repassa consultas de comunicações (filtros de OAB, processo, tribunal e datas) e
 recusa qualquer chamada sem o token.
+
+
+## DataJud (andamento dos processos)
+
+O mesmo projeto também atende o DataJud pela rota `/api/datajud` (a API do CNJ não responde a servidores fora do Brasil). Depois de atualizar o código, faça um novo deploy na Vercel. Nada mais precisa ser configurado: o ERP usa o endereço e o token do DJEN (Administração → Integrações e APIs → DJEN) e troca `/api/comunicacao` por `/api/datajud`. A rota só aceita a busca de um processo por número e exige o mesmo `PROXY_TOKEN`.

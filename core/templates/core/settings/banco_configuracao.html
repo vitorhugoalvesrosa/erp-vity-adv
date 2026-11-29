@@ -1,0 +1,52 @@
+{% extends "core/base.html" %}
+
+{% block content %}
+    <header class="page-heading">
+        <div>
+            <p class="eyebrow">Administração · Integrações e APIs</p>
+            <h1>Banco e cobranças</h1>
+            <p>Conecte uma ou mais contas para emitir boleto, Pix e cartão com baixa automática. Você escolhe o banco em cada cobrança; a conta padrão vem sugerida.</p>
+        </div>
+        <a class="button button-secondary" href="{% url 'integracoes' %}">Voltar às integrações</a>
+    </header>
+
+    <section class="panel">
+        <div class="panel-header"><div><h2>Contas conectadas</h2></div></div>
+        <ul class="doc-list">
+            {% for conta in contas %}
+                <li class="doc-item">
+                    <span class="doc-info">
+                        <strong>{{ conta }}{% if conta.padrao %} <span class="badge badge-info">Padrão</span>{% endif %}</strong>
+                        <small class="muted">
+                            {{ conta.banco.nome }} · {{ conta.get_ambiente_display }} ·
+                            {% if not conta.ativa %}<span class="text-danger">Desativada</span>{% elif not conta.tem_chave %}<span class="text-danger">Sem credenciais</span>{% elif conta.ultimo_teste_em and conta.ultimo_teste_ok %}Conectada{% elif conta.ultimo_teste_em %}<span class="text-danger">Falha no teste</span>{% else %}Não testada{% endif %}
+                        </small>
+                    </span>
+                    <div class="doc-actions"><a class="button button-secondary" href="{% url 'banco-conta' pk=conta.pk %}">Configurar</a></div>
+                </li>
+            {% empty %}
+                <li class="muted doc-item">Nenhuma conta conectada. Escolha um banco abaixo.</li>
+            {% endfor %}
+        </ul>
+    </section>
+
+    <section class="panel">
+        <div class="panel-header"><div><h2>Conectar um banco</h2><p>Bancos e plataformas com API de cobrança e aviso automático de pagamento.</p></div></div>
+        <div class="admin-grid">
+            {% for banco in bancos %}
+                <article class="panel admin-card">
+                    <h2>{{ banco.nome }}</h2>
+                    <p>{{ banco.descricao }}</p>
+                    <p class="muted">{{ banco.formas|join:" · " }}{% if banco.max_parcelas > 1 %} · cartão em até {{ banco.max_parcelas }}x{% endif %}</p>
+                    <div class="admin-card-links"><a class="text-link" href="{% url 'banco-conta-nova' provedor=banco.codigo %}">Conectar →</a></div>
+                </article>
+            {% endfor %}
+            <article class="panel admin-card">
+                <h2>Qualquer outro banco (extrato OFX)</h2>
+                <p>Itaú, Bradesco, Banco do Brasil, Caixa, Santander, Sicoob, Sicredi, Nubank e outros: exporte o extrato em OFX e o ERP dá baixa nas parcelas que baterem.</p>
+                <p class="muted">Sem emissão de boleto pelo ERP · baixa por conciliação</p>
+                <div class="admin-card-links"><a class="text-link" href="{% url 'conciliacao' %}">Abrir conciliação →</a></div>
+            </article>
+        </div>
+    </section>
+{% endblock %}

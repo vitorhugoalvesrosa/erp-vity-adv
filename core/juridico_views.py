@@ -1,6 +1,5 @@
 """Telas jurídicas: peças com IA, kanban de tarefas e atendimentos."""
 
-import json
 from urllib.parse import urlencode
 
 from django.contrib import messages
@@ -18,17 +17,27 @@ from django.views.decorators.http import require_POST
 
 from juridico.ai import gerar_peca
 from juridico.docx_export import peca_para_docx
-from juridico.models import Atendimento, PecaJuridica, Processo, Tarefa
+from juridico.models import Atendimento, ColunaKanban, PecaJuridica, Processo, Tarefa, aplicar_layout_padrao_kanban
 
 from .ai import AIError, feature_enabled
 from .forms import PecaConteudoForm, PecaJuridicaForm
 from .models import AIUsageLog
 
-KANBAN_COLUMNS = (
-    (Tarefa.Status.PENDENTE, "A fazer"),
-    (Tarefa.Status.EM_ANDAMENTO, "Fazendo"),
-    (Tarefa.Status.CONCLUIDA, "Concluída"),
-)
+KANBAN_STATUS = {Tarefa.Status.PENDENTE, Tarefa.Status.EM_ANDAMENTO, Tarefa.Status.CONCLUIDA}
+
+
+def _colunas_kanban():
+    colunas = list(ColunaKanban.objects.filter(ativa=True))
+    if not colunas:
+        colunas = aplicar_layout_padrao_kanban()
+    return colunas
+
+
+def _coluna_da_tarefa(tarefa, colunas):
+    por_id = {c.pk: c for c in colunas}
+    if tarefa.coluna_id in por_id and por_id[tarefa.coluna_id].status == tarefa.status:
+        return por_id[tarefa.coluna_id]
+    return next((c for c in colunas if c.status == tarefa.status), None)
 PRIORIDADE_ORDEM = {"urgente": 0, "alta": 1, "media": 2, "baixa": 3}
 
 
@@ -172,13 +181,23 @@ def kanban(request):
     tarefas = tarefas.exclude(status=Tarefa.Status.CONCLUIDA, concluida_em__lt=limite)
 
     hoje = timezone.localdate()
+    colunas_cfg = _colunas_kanban()
+    grupos = {c.pk: [] for c in colunas_cfg}
+    for tarefa in tarefas:
+        coluna = _coluna_da_tarefa(tarefa, colunas_cfg)
+        if coluna:
+            grupos[coluna.pk].append(tarefa)
     colunas = []
-    for status, titulo in KANBAN_COLUMNS:
+    for i, coluna in enumerate(colunas_cfg):
         cards = sorted(
-            (t for t in tarefas if t.status == status),
+            grupos[coluna.pk],
             key=lambda t: (t.vencimento is None, t.vencimento or hoje, PRIORIDADE_ORDEM.get(t.prioridade, 9)),
         )
-        colunas.append({"status": status, "titulo": titulo, "cards": cards})
+        colunas.append({
+            "id": coluna.pk, "status": coluna.status, "titulo": coluna.nome, "cor": coluna.cor, "cards": cards,
+            "anterior": colunas_cfg[i - 1].pk if i > 0 else None,
+            "proxima": colunas_cfg[i + 1].pk if i + 1 < len(colunas_cfg) else None,
+        })
     return render(
         request,
         "core/kanban.html",
@@ -191,7 +210,7 @@ def kanban(request):
             "usuarios": get_user_model().objects.filter(is_active=True).order_by("username"),
             "today": hoje,
             "can_change": request.user.has_perm("juridico.change_tarefa"),
-            "status_values": json.dumps([status for status, _ in KANBAN_COLUMNS]),
+            "can_customize": request.user.has_perm("juridico.change_colunakanban"),
         },
     )
 
@@ -201,12 +220,22 @@ def kanban(request):
 def kanban_mover(request, pk):
     _require(request, "juridico.change_tarefa")
     tarefa = get_object_or_404(Tarefa, pk=pk)
-    status = request.POST.get("status")
-    if status not in {value for value, _ in KANBAN_COLUMNS}:
-        return JsonResponse({"detail": "Status inválido."}, status=400)
+    coluna_id = request.POST.get("coluna", "")
+    if coluna_id.isdigit():
+        coluna = ColunaKanban.objects.filter(pk=int(coluna_id), ativa=True).first()
+        if coluna is None:
+            return JsonResponse({"detail": "Coluna inválida."}, status=400)
+        status = coluna.status
+    else:
+        status = request.POST.get("status")
+        if status not in KANBAN_STATUS:
+            return JsonResponse({"detail": "Status inválido."}, status=400)
+        coluna = next((c for c in _colunas_kanban() if c.status == status), None)
+    if status != tarefa.status:
+        tarefa.concluida_em = timezone.now() if status == Tarefa.Status.CONCLUIDA else None
     tarefa.status = status
-    tarefa.concluida_em = timezone.now() if status == Tarefa.Status.CONCLUIDA else None
-    tarefa.save(update_fields=["status", "concluida_em"])
+    tarefa.coluna = coluna
+    tarefa.save(update_fields=["status", "coluna", "concluida_em"])
     proxima = getattr(tarefa, "proxima_ocorrencia", None)
     if proxima:
         messages.info(
@@ -214,8 +243,41 @@ def kanban_mover(request, pk):
             f"Tarefa recorrente: a próxima “{proxima.titulo}” foi agendada para {proxima.vencimento:%d/%m/%Y}.",
         )
     if request.headers.get("x-requested-with") == "fetch":
-        return JsonResponse({"id": tarefa.pk, "status": tarefa.status})
+        return JsonResponse({"id": tarefa.pk, "status": tarefa.status, "coluna": coluna.pk if coluna else None})
     return redirect(request.POST.get("next") or "kanban")
+
+
+@login_required
+@require_POST
+def kanban_layout_padrao(request):
+    _require(request, "juridico.change_colunakanban")
+    aplicar_layout_padrao_kanban()
+    Tarefa.objects.update(coluna=None)
+    messages.success(request, "Quadro restaurado para o layout padrão.")
+    return redirect("record-list", module="colunas-kanban")
+
+
+@login_required
+@require_POST
+def processo_datajud(request, pk):
+    from juridico.datajud import DataJudErro, sincronizar_processo
+
+    _require(request, "juridico.change_processo")
+    processo = get_object_or_404(Processo, pk=pk)
+    try:
+        resumo = sincronizar_processo(processo)
+    except DataJudErro as exc:
+        messages.error(request, str(exc))
+    else:
+        if not resumo["encontrado"]:
+            messages.info(request, f"O processo não foi encontrado no DataJud ({resumo['tribunal']}). Processos em segredo de justiça não aparecem.")
+        else:
+            messages.success(
+                request,
+                f"DataJud ({resumo['tribunal']}): {resumo['novas']} movimentação(ões) nova(s)"
+                + (f" · {resumo['classe']}" if resumo.get("classe") else "") + ".",
+            )
+    return redirect("processo-ai", pk=processo.pk)
 
 
 # --- Atendimentos ----------------------------------------------------------------------

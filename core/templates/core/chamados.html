@@ -1,0 +1,38 @@
+{% extends "core/base.html" %}
+
+{% block content %}
+    <header class="page-heading">
+        <div>
+            <p class="eyebrow">Suporte</p>
+            <h1>{% if e_suporte %}Chamados de suporte{% else %}Meus chamados{% endif %}</h1>
+            <p>{% if e_suporte %}Pedidos de atendimento humano abertos pela equipe quando a vity.IA não resolveu.{% else %}Quando a vity.IA não resolver, use “Falar com um atendente” na conversa. As respostas aparecem aqui.{% endif %}</p>
+        </div>
+        <div class="page-heading-actions"><a class="button button-secondary" href="{% url 'ajuda' %}">Central de ajuda</a></div>
+    </header>
+
+    <nav class="segmented" aria-label="Filtrar por status">
+        <a class="{% if not status %}is-active{% endif %}" href="?">Todos</a>
+        {% for valor, rotulo in status_opcoes %}<a class="{% if status == valor %}is-active{% endif %}" href="?status={{ valor }}">{{ rotulo }}</a>{% endfor %}
+    </nav>
+
+    <section class="panel">
+        <div class="table-wrap">
+            <table class="data-table data-table-stack">
+                <thead><tr><th>#</th><th>Assunto</th>{% if e_suporte %}<th>Usuário</th>{% endif %}<th>Aberto em</th><th>Status</th></tr></thead>
+                <tbody>
+                    {% for item in chamados %}
+                        <tr>
+                            <td class="num" data-label="#">{{ item.pk }}</td>
+                            <td data-label="Assunto"><a class="text-link" href="{% url 'ajuda-chamado' pk=item.pk %}">{{ item.assunto }}</a>{% if item.pagina %}<small class="cell-sub">Tela: {{ item.pagina }}</small>{% endif %}</td>
+                            {% if e_suporte %}<td data-label="Usuário">{{ item.usuario.get_full_name|default:item.usuario.username }}</td>{% endif %}
+                            <td class="num" data-label="Aberto em">{{ item.criado_em|date:"d/m/Y H:i" }}</td>
+                            <td data-label="Status"><span class="badge {% if item.status == 'resolvido' %}badge-success{% elif item.status == 'aberto' %}badge-warning{% else %}badge-info{% endif %}">{{ item.get_status_display }}</span></td>
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="5"><div class="empty-state"><strong>Nenhum chamado</strong><p>Tudo certo por aqui.</p></div></td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+{% endblock %}

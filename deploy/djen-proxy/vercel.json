@@ -1,4 +1,13 @@
 {
-  "regions": ["gru1"],
-  "functions": { "api/comunicacao.js": { "maxDuration": 30 } }
+  "regions": [
+    "gru1"
+  ],
+  "functions": {
+    "api/comunicacao.js": {
+      "maxDuration": 30
+    },
+    "api/datajud.js": {
+      "maxDuration": 30
+    }
+  }
 }

@@ -1,0 +1,40 @@
+{% extends "core/base.html" %}
+
+{% block content %}
+    <header class="page-heading">
+        <div>
+            <p class="eyebrow">Financeiro · Cartão de crédito</p>
+            <h1>Simulador do cartão</h1>
+            <p>Quanto o escritório recebe em cada parcelamento e quanto cobrar para repassar a taxa ao cliente.</p>
+        </div>
+        <div class="page-heading-actions">
+            {% if can_change %}<a class="button button-secondary" href="{% url 'record-list' module='taxas-cartao' %}">Editar taxas</a>{% endif %}
+        </div>
+    </header>
+
+    <form class="search-bar" method="get">
+        <label for="sim-valor" class="visually-hidden">Valor</label>
+        <input class="form-control" id="sim-valor" type="text" inputmode="decimal" name="valor" value="{{ valor|floatformat:'2' }}" aria-label="Valor da venda em reais">
+        <button class="button" type="submit">Simular</button>
+    </form>
+
+    <section class="panel">
+        <div class="table-wrap">
+            <table class="data-table data-table-stack">
+                <thead><tr><th>Parcelamento sem juros</th><th>Taxa</th><th>Você recebe</th><th>Para receber R$ {{ valor|floatformat:"2g" }}, cobre</th></tr></thead>
+                <tbody>
+                    {% for linha in simulacao %}
+                        <tr>
+                            <td class="num" data-label="Parcelas">{% if linha.parcelas == 1 %}À vista de{% else %}{{ linha.parcelas }}x de{% endif %} R$ {{ linha.parcela|floatformat:"2g" }}</td>
+                            <td class="num" data-label="Taxa">{{ linha.percentual|floatformat:2 }}%</td>
+                            <td class="num" data-label="Você recebe"><strong>R$ {{ linha.recebe|floatformat:"2g" }}</strong></td>
+                            <td class="num" data-label="Com repasse">R$ {{ linha.com_repasse|floatformat:"2g" }} ({{ linha.parcelas }}x de R$ {{ linha.parcela_com_repasse|floatformat:"2g" }})</td>
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="4"><div class="empty-state"><strong>Nenhuma taxa cadastrada</strong></div></td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+{% endblock %}
