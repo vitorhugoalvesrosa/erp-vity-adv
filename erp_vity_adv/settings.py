@@ -224,6 +224,16 @@ if EMAIL_USE_TLS and EMAIL_USE_SSL:
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
+# Ambiente: "producao" (padrão) ou "dev". O DEV recebe as mudanças primeiro; só depois
+# de testadas elas vão para a produção, que atende todos os escritórios.
+ERP_AMBIENTE = os.getenv("ERP_AMBIENTE", "producao").strip().lower()
+AMBIENTE_DEV = ERP_AMBIENTE == "dev"
+# No DEV, e-mails e mensagens de WhatsApp não saem para clientes reais: os e-mails vão
+# para o log e o envio pelo WhatsApp é bloqueado. ERP_DEV_PERMITIR_ENVIOS=true libera.
+DEV_PERMITIR_ENVIOS = os.getenv("ERP_DEV_PERMITIR_ENVIOS", "False").lower() in {"1", "true", "yes", "on"}
+if AMBIENTE_DEV and not DEV_PERMITIR_ENVIOS:
+    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+
 # Erros vão para o console: no Render aparecem em Logs (sem isso, o 500 não deixa rastro).
 LOGGING = {
     "version": 1,

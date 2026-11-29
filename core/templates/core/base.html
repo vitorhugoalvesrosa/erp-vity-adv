@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
     <meta name="theme-color" content="#0b0d12" media="(prefers-color-scheme: dark)">
-    <title>{{ page_title }} | ERP Vity ADV</title>
+    <title>{% if ambiente_dev %}[DEV] {% endif %}{{ page_title }} | ERP Vity ADV</title>
     <link rel="stylesheet" href="{% static 'core/app.css' %}">
     {% include "core/_theme_head.html" %}
     {% if company_profile.heading_font == "cinzel" %}<link rel="preload" href="{% static 'core/fonts/cinzel-latin.woff2' %}" as="font" type="font/woff2" crossorigin>{% endif %}
@@ -286,6 +286,7 @@
         <button class="sidebar-overlay" id="sidebar-overlay" aria-label="Fechar menu"></button>
 
         <div class="main-area">
+            {% if ambiente_dev %}<div class="env-banner" role="note">AMBIENTE DEV · área de testes: e-mails e WhatsApp não são enviados a clientes</div>{% endif %}
             <header class="topbar">
                 <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Ocultar menu lateral" aria-controls="app-sidebar" aria-expanded="true">
                     <svg class="icon" aria-hidden="true"><use href="#icon-sidebar"></use></svg>

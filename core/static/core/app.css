@@ -5739,3 +5739,18 @@ body:has(.wa-composer, .wa-window-closed) .vity-window {
         height: calc(100vh - 184px);
     }
 }
+
+/* ---------- Faixa do ambiente DEV ---------- */
+
+.env-banner {
+    position: sticky;
+    top: 0;
+    z-index: 70;
+    padding: 6px 16px;
+    color: #1a1300;
+    background: repeating-linear-gradient(-45deg, #facc15 0 14px, #fde047 14px 28px);
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-align: center;
+}

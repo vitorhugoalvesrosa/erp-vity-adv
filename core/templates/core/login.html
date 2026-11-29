@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="{{ sidebar_color }}">
     <meta name="robots" content="noindex">
-    <title>Entrar | {{ company_display_name }}</title>
+    <title>{% if ambiente_dev %}[DEV] {% endif %}Entrar | {{ company_display_name }}</title>
     <link rel="stylesheet" href="{% static 'core/app.css' %}">
     {% include "core/_theme_head.html" %}
     {% if company_profile.heading_font == "cinzel" %}<link rel="preload" href="{% static 'core/fonts/cinzel-latin.woff2' %}" as="font" type="font/woff2" crossorigin>{% endif %}
@@ -24,6 +24,7 @@
         <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
     </svg>
 
+    {% if ambiente_dev %}<div class="env-banner" role="note">AMBIENTE DEV · área de testes: e-mails e WhatsApp não são enviados a clientes</div>{% endif %}
     <header class="intro-top">
         <a class="intro-brand" href="{% url 'login' %}">
             {% if company_profile.has_logo %}

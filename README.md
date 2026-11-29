@@ -206,6 +206,19 @@ Para DataJud, cadastre a integração com o endpoint público do tribunal/segmen
 
 Os recursos judiciais estão disponíveis em `/api/juridico/audiencias/` e `/api/juridico/integracoes-tribunais/`.
 
+## Ambientes: DEV e produção
+
+Toda mudança passa primeiro pelo **ERP VITY ADV - DEV** e só depois chega aos escritórios.
+
+| Ambiente | Branch | Serviço no Render | Banco | Deploy |
+| --- | --- | --- | --- | --- |
+| DEV | `dev` | `erp-vity-adv-dev` | branch `dev` do Neon | push na `dev`, depois dos testes (secret `RENDER_DEV_DEPLOY_HOOK_URL`) |
+| Produção | `main` | `erp-vity-adv` | branch principal do Neon | push na `main`, depois dos testes (secret `RENDER_DEPLOY_HOOK_URL`) |
+
+Fluxo: crie a mudança numa branch e abra o PR para a `dev`; com os testes passando, faça o merge e confira no DEV. Aprovada, abra o PR `dev` → `main`; o merge publica na produção para todos os escritórios.
+
+O DEV usa `ERP_AMBIENTE=dev`, que mostra a faixa “AMBIENTE DEV” em todas as telas e o prefixo [DEV] no título, manda os e-mails para o log em vez de enviá-los e bloqueia o envio pelo WhatsApp (libere com `ERP_DEV_PERMITIR_ENVIOS=true`, de preferência com credenciais de teste). Use uma `CONFIG_ENCRYPTION_KEY` diferente da produção: assim as senhas e tokens copiados do banco de produção não funcionam no DEV.
+
 ## Deploy no Render
 
 O arquivo `render.yaml` configura o Web Service Python. No Render, configure `DATABASE_URL` com a connection string pooled do branch do Neon (`Connect` → `Pooled connection`) como variável secreta do serviço; não a salve no repositório nem em arquivos versionados. O Django exige SSL em produção e desativa server-side cursors para compatibilidade com o pooler. O serviço instala `requirements.txt`, coleta os arquivos estáticos com WhiteNoise, executa as migrations, atualiza os grupos de acesso e tenta o bootstrap único das contas ao iniciar, e então inicia o Gunicorn.
