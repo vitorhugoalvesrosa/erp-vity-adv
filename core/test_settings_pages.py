@@ -219,3 +219,27 @@ class HeadingFontTests(TestCase):
         home = self.client.get(reverse("home"))
         self.assertContains(home, 'data-heading-font="padrao"')
         self.assertNotContains(home, "cinzel-latin.woff2")
+
+
+class TelaDeEntradaTests(TestCase):
+    def test_apresenta_o_sistema_com_a_marca_e_o_login(self):
+        CompanyProfile.objects.create(
+            legal_name="ESCRITORIO BENITES E SILVA", trade_name="Benites e Silva", cnpj="11669089000101",
+            primary_color="#062D4F", sidebar_color="#04223C", heading_font="cinzel",
+        )
+        page = self.client.get(reverse("login"))
+        self.assertContains(page, "Benites e Silva")
+        self.assertContains(page, "Acesse sua conta")
+        self.assertContains(page, 'id="recursos"')
+        self.assertContains(page, "--navy: #04223C")
+        self.assertContains(page, 'data-heading-font="cinzel"')
+
+    def test_visitante_vai_para_a_tela_de_entrada_e_consegue_logar(self):
+        get_user_model().objects.create_user("entrada", password="Senha-Forte-Entrada-1")
+        self.assertRedirects(self.client.get("/"), f"{reverse('login')}?next=/")
+        response = self.client.post(reverse("login"), {"username": "entrada", "password": "Senha-Forte-Entrada-1"})
+        self.assertRedirects(response, "/", fetch_redirect_response=False)
+
+    def test_senha_errada_mostra_aviso(self):
+        response = self.client.post(reverse("login"), {"username": "x", "password": "y"})
+        self.assertContains(response, "form-error")

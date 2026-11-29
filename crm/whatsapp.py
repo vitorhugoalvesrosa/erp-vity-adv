@@ -236,7 +236,14 @@ def baixar_midia(media_id, cred=None):
     return conteudo, info.get("mime_type") or "application/octet-stream"
 
 
+def _envio_bloqueado_no_dev():
+    return getattr(settings, "AMBIENTE_DEV", False) and not getattr(settings, "DEV_PERMITIR_ENVIOS", False)
+
+
 def _enviar(cred, telefone, corpo):
+    if _envio_bloqueado_no_dev():
+        # O banco do DEV pode ser cópia da produção: nada sai para clientes reais.
+        raise WhatsAppError("Envio bloqueado no ambiente DEV (ERP_DEV_PERMITIR_ENVIOS desligado).")
     payload = {"messaging_product": "whatsapp", "recipient_type": "individual", "to": telefone}
     payload.update(corpo)
     data = _graph_request("POST", f"{cred.phone_number_id}/messages", cred, payload=payload)

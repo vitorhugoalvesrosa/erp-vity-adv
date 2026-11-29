@@ -159,9 +159,19 @@ Recursos (cada um pode ser ligado ou desligado na mesma tela):
 - **Publicações**: resumo em linguagem simples, classificação do ato, urgência, providência e prazo sugeridos; cria a tarefa sugerida com um clique. API: `POST /api/juridico/publicacoes/{id}/analisar-ia/`.
 - **Resumo do processo**: na ficha do processo (`/app/processos/{id}/ia/`), a partir de movimentações, prazos, tarefas, audiências e publicações.
 - **Assistente jurídico** (`/assistente/`): conversa com contexto opcional de um processo.
+- **Suporte do sistema**: a vity.IA responde dúvidas de uso (ver "Ajuda").
 - **Atendimento inicial no WhatsApp**: bot que conversa com os leads e passa para a equipe (ver "Atendimento WhatsApp").
 
 O **limite mensal de tokens** pausa a IA quando atingido. O ERP registra apenas o consumo (recurso, usuário, modelo e tokens), nunca o conteúdo enviado. Prazos sugeridos pela IA são estimativas: confira sempre a contagem em dias úteis.
+
+## Ajuda (suporte do sistema)
+
+A **vity.IA**, chatbot no canto inferior direito de todas as telas, responde as dúvidas da equipe sobre como usar o sistema. A conversa continua aberta ao trocar de tela (na mesma aba). As respostas vêm da base de artigos em `core/support.py` (um artigo por tela ou recurso, com o link para abri-la) e a central com todos os artigos fica em `/ajuda/`.
+
+- Com a IA conectada e o recurso **Suporte do sistema** ligado em Administração → Inteligência artificial, o assistente responde com as palavras do usuário, usando somente os artigos. Ele recebe a pergunta, a tela atual e o perfil do usuário, nunca dados de clientes ou processos.
+- Sem IA, a busca por palavras (sem diferenciar acentos) devolve os artigos mais próximos.
+- Cada usuário vê só os artigos das telas a que tem acesso. O limite é de 30 perguntas a cada 10 minutos por usuário.
+- Ao criar ou mudar uma tela, atualize o artigo correspondente em `core/support.py`. Um teste confere se todos os links dos artigos existem.
 
 ## Peças, kanban, timesheet e atendimentos
 
@@ -212,6 +222,18 @@ Cada escritório tem um schema próprio no Postgres (com [django-tenants](https:
 | `ERP_ESCRITORIO_INICIAL_DOMINIOS` | Domínios próprios do escritório inicial, separados por vírgula, somados ao domínio do Render (sem nenhum dos dois: `localhost`). Quem já acessa por um domínio próprio precisa configurá-la antes do primeiro deploy, senão esse endereço responde 404 |
 | `ERP_DOMINIO_BASE` | Domínio cujos subdomínios são aceitos |
 | `ERP_DOMINIO_PUBLICO` | Domínio do painel de escritórios |
+## Ambientes: DEV e produção
+
+Toda mudança passa primeiro pelo **ERP VITY ADV - DEV** e só depois chega aos escritórios.
+
+| Ambiente | Branch | Serviço no Render | Banco | Deploy |
+| --- | --- | --- | --- | --- |
+| DEV | `dev` | `erp-vity-adv-dev` | branch `dev` do Neon | push na `dev`, depois dos testes (secret `RENDER_DEV_DEPLOY_HOOK_URL`) |
+| Produção | `main` | `erp-vity-adv` | branch principal do Neon | push na `main`, depois dos testes (secret `RENDER_DEPLOY_HOOK_URL`) |
+
+Fluxo: crie a mudança numa branch e abra o PR para a `dev`; com os testes passando, faça o merge e confira no DEV. Aprovada, abra o PR `dev` → `main`; o merge publica na produção para todos os escritórios.
+
+O DEV usa `ERP_AMBIENTE=dev`, que mostra a faixa “AMBIENTE DEV” em todas as telas e o prefixo [DEV] no título, manda os e-mails para o log em vez de enviá-los e bloqueia o envio pelo WhatsApp (libere com `ERP_DEV_PERMITIR_ENVIOS=true`, de preferência com credenciais de teste). Use uma `CONFIG_ENCRYPTION_KEY` diferente da produção: assim as senhas e tokens copiados do banco de produção não funcionam no DEV.
 
 ## Deploy no Render
 

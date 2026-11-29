@@ -1,38 +1,148 @@
-{% extends "core/auth_base.html" %}
+{% load static %}
+<!doctype html>
+<html lang="pt-br">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="{{ sidebar_color }}">
+    <meta name="robots" content="noindex">
+    <title>{% if ambiente_dev %}[DEV] {% endif %}Entrar | {{ company_display_name }}</title>
+    <link rel="stylesheet" href="{% static 'core/app.css' %}">
+    {% include "core/_theme_head.html" %}
+    {% if company_profile.heading_font == "cinzel" %}<link rel="preload" href="{% static 'core/fonts/cinzel-latin.woff2' %}" as="font" type="font/woff2" crossorigin>{% endif %}
+</head>
+<body class="intro-page" data-heading-font="{{ company_profile.heading_font|default:'padrao' }}" style="--blue: {{ company_profile.primary_color|default:'#0B7A83' }}; --navy: {{ sidebar_color }}; --mint: {{ company_profile.accent_color|default:'#F08A4B' }}">
+    <svg class="icon-sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+        <symbol id="i-process" viewBox="0 0 24 24"><path d="M4 3h16v18H4z"/><path d="M8 7h8M8 11h8M8 15h5M8 18h3"/></symbol>
+        <symbol id="i-radar" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 12l7-7"/></symbol>
+        <symbol id="i-chat" viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3Z"/><path d="M8.5 11h7M8.5 14h4"/></symbol>
+        <symbol id="i-clients" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></symbol>
+        <symbol id="i-money" viewBox="0 0 24 24"><path d="M3 7h18v13H3zM3 7l2-3h14l2 3"/><path d="M16 13h5m-13 0h4"/><circle cx="8" cy="13" r="1"/></symbol>
+        <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18M7 14h3m4 0h3M7 18h3"/></symbol>
+        <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z"/></symbol>
+        <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></symbol>
+        <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
+    </svg>
 
-{% block title %}Entrar | ERP Vity ADV{% endblock %}
+    {% if ambiente_dev %}<div class="env-banner" role="note">AMBIENTE DEV · área de testes: e-mails e WhatsApp não são enviados a clientes</div>{% endif %}
+    <header class="intro-top">
+        <a class="intro-brand" href="{% url 'login' %}">
+            {% if company_profile.has_logo %}
+                <img src="{% url 'company-logo' %}?v={{ company_profile.updated_at|date:'U' }}" alt="">
+            {% else %}
+                <span class="intro-brand-mark" aria-hidden="true">{{ company_display_name|slice:":1"|upper }}</span>
+            {% endif %}
+            <span>{{ company_display_name }}<small>Sistema do escritório</small></span>
+        </a>
+        <nav class="intro-nav" aria-label="Navegação">
+            <a href="#recursos">Recursos</a>
+            <a class="intro-nav-cta" href="#entrar">Entrar</a>
+        </nav>
+    </header>
 
-{% block auth_content %}
-    <p class="eyebrow">Bem-vindo de volta</p>
-    <h2>Acesse sua conta</h2>
-    <p>Entre para acompanhar sua operação em um só lugar.</p>
+    <main>
+        <section class="intro-hero">
+            <div class="intro-hero-inner">
+                <div class="intro-copy">
+                    <p class="intro-eyebrow">Gestão jurídica integrada</p>
+                    <h1>Processos, clientes e financeiro do escritório em um só lugar.</h1>
+                    <p class="intro-lead">Acompanhe prazos e publicações, atenda clientes pelo WhatsApp e controle o que entra e o que sai, sem planilhas espalhadas.</p>
+                    <ul class="intro-checks">
+                        <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg> Prazos, audiências e tarefas com responsável e vencimento</li>
+                        <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg> Publicações resumidas pela IA, com a providência sugerida</li>
+                        <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg> Contas a pagar e a receber, honorários e despesas por processo</li>
+                    </ul>
+                </div>
 
-    {% if form.non_field_errors %}
-        <div class="form-error" role="alert">{{ form.non_field_errors }}</div>
-    {% endif %}
-    {% if form.errors and not form.non_field_errors %}
-        <div class="form-error" role="alert">Confira seu usuário e senha e tente novamente.</div>
-    {% endif %}
+                <section class="intro-login" id="entrar" aria-labelledby="titulo-login">
+                    <p class="eyebrow">Bem-vindo de volta</p>
+                    <h2 id="titulo-login">Acesse sua conta</h2>
+                    <p class="intro-login-sub">Use o usuário e a senha fornecidos pelo administrador do escritório.</p>
 
-    <form class="auth-form" method="post">
-        {% csrf_token %}
-        <input type="hidden" name="next" value="{{ next }}">
-        <div class="form-field">
-            <label for="{{ form.username.id_for_label }}">Usuário</label>
-            {{ form.username }}
-            {{ form.username.errors }}
-        </div>
-        <div class="form-field">
-            <label for="{{ form.password.id_for_label }}">Senha</label>
-            {{ form.password }}
-            {{ form.password.errors }}
-        </div>
-        <button class="button" type="submit">Entrar no ERP <span aria-hidden="true">→</span></button>
-    </form>
+                    {% if form.non_field_errors %}
+                        <div class="form-error" role="alert">{{ form.non_field_errors }}</div>
+                    {% elif form.errors %}
+                        <div class="form-error" role="alert">Confira seu usuário e senha e tente novamente.</div>
+                    {% endif %}
 
-    <div class="auth-links">
-        <span>Acesso protegido</span>
-        <a href="{% url 'admin_password_reset' %}">Esqueci minha senha</a>
-    </div>
-    <p class="auth-footer">ERP Vity ADV · Gestão jurídica e comercial.</p>
-{% endblock %}
+                    <form class="auth-form" method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ next }}">
+                        <div class="form-field">
+                            <label for="{{ form.username.id_for_label }}">Usuário</label>
+                            {{ form.username }}
+                            {{ form.username.errors }}
+                        </div>
+                        <div class="form-field">
+                            <label for="{{ form.password.id_for_label }}">Senha</label>
+                            {{ form.password }}
+                            {{ form.password.errors }}
+                        </div>
+                        <button class="button" type="submit">Entrar <span aria-hidden="true">→</span></button>
+                    </form>
+
+                    <div class="auth-links">
+                        <span><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg> Acesso restrito à equipe</span>
+                        <a href="{% url 'admin_password_reset' %}">Esqueci minha senha</a>
+                    </div>
+                </section>
+            </div>
+        </section>
+
+        <section class="intro-features" id="recursos" aria-labelledby="titulo-recursos">
+            <div class="intro-section-head">
+                <p class="intro-eyebrow">O que você encontra</p>
+                <h2 id="titulo-recursos">Tudo o que o escritório usa no dia a dia</h2>
+            </div>
+            <div class="intro-grid">
+                <article class="intro-card">
+                    <span class="intro-card-icon"><svg class="icon" aria-hidden="true"><use href="#i-process"></use></svg></span>
+                    <h3>Processos</h3>
+                    <p>Cadastro por número CNJ, movimentações, consulta ao DataJud e uma ficha com tudo do caso: prazos, audiências, peças e valores.</p>
+                </article>
+                <article class="intro-card">
+                    <span class="intro-card-icon"><svg class="icon" aria-hidden="true"><use href="#i-calendar"></use></svg></span>
+                    <h3>Prazos e agenda</h3>
+                    <p>Prazos, tarefas e audiências com responsável, quadro de tarefas e o resumo do que vence hoje logo na entrada.</p>
+                </article>
+                <article class="intro-card">
+                    <span class="intro-card-icon"><svg class="icon" aria-hidden="true"><use href="#i-radar"></use></svg></span>
+                    <h3>Publicações</h3>
+                    <p>Intimações organizadas em uma fila de tratamento, com resumo, urgência e providência sugeridos pela IA.</p>
+                </article>
+                <article class="intro-card">
+                    <span class="intro-card-icon"><svg class="icon" aria-hidden="true"><use href="#i-chat"></use></svg></span>
+                    <h3>Atendimento WhatsApp</h3>
+                    <p>As mensagens do número do escritório chegam ao sistema. O bot faz o primeiro atendimento e a equipe assume a conversa.</p>
+                </article>
+                <article class="intro-card">
+                    <span class="intro-card-icon"><svg class="icon" aria-hidden="true"><use href="#i-clients"></use></svg></span>
+                    <h3>Clientes e documentos</h3>
+                    <p>Cadastro completo do cliente, documentos guardados e procuração e declaração preenchidas automaticamente.</p>
+                </article>
+                <article class="intro-card">
+                    <span class="intro-card-icon"><svg class="icon" aria-hidden="true"><use href="#i-money"></use></svg></span>
+                    <h3>Financeiro</h3>
+                    <p>Contas a pagar e a receber, honorários, despesas e timesheet, com o que está atrasado em destaque.</p>
+                </article>
+                <article class="intro-card">
+                    <span class="intro-card-icon"><svg class="icon" aria-hidden="true"><use href="#i-spark"></use></svg></span>
+                    <h3>Peças e assistente com IA</h3>
+                    <p>Minutas de petições, contestações e recursos a partir dos dados do processo, prontas para revisar e baixar em Word.</p>
+                </article>
+                <article class="intro-card intro-card-note">
+                    <span class="intro-card-icon"><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg></span>
+                    <h3>Acesso por perfil</h3>
+                    <p>Administrador, gerente e operador veem e alteram só o que o perfil permite. Senhas e certificados ficam criptografados.</p>
+                </article>
+            </div>
+        </section>
+    </main>
+
+    <footer class="intro-footer">
+        <span>{{ company_display_name }}</span>
+        <span>Sistema de uso interno · acesso restrito à equipe do escritório</span>
+        <a href="#entrar">Entrar</a>
+    </footer>
+</body>
+</html>

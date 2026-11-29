@@ -371,6 +371,7 @@ class AIConfigurationForm(forms.ModelForm):
             "enable_assistant",
             "enable_drafts",
             "enable_whatsapp",
+            "enable_support",
         )
         widgets = {
             "provider": forms.Select(attrs={"class": "form-select"}),
