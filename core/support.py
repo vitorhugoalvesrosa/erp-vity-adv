@@ -257,28 +257,36 @@ ARTIGOS = [
         "Agenda, tarefas e quadro",
         "Em Agenda e tarefas, cadastre tarefas com responsável, prioridade e vencimento. Use “Quadro” para ver as "
         "colunas A fazer, Fazendo e Concluída e arrastar os cartões; o filtro Minhas/Todas mostra só as suas "
-        "ou as de todos.",
+        "ou as de todos. Em “Repetir”, escolha Todos os dias úteis (seg. a sex.), Toda semana ou Todo mês: ao "
+        "concluir a tarefa, a próxima da série é criada sozinha com o novo vencimento. Use “Repetir até” para "
+        "encerrar a série numa data.",
         perm="juridico.view_tarefa",
-        palavras="tarefa agenda quadro kanban arrastar fazer fazendo concluida prioridade",
+        palavras="tarefa agenda quadro kanban arrastar fazer fazendo concluida prioridade repetir recorrente "
+        "semanal mensal diaria dias uteis rotina",
         **_modulo("tarefas"),
     ),
     Artigo(
         "audiencias",
-        "Audiências",
-        "Em Audiências, cadastre data e hora, processo, tipo, local ou link e responsável. As de hoje e amanhã "
-        "aparecem na Visão geral e na ficha do processo.",
+        "Audiências e atendimentos",
+        "Em Audiências, use “Nova audiência” ou “Novo atendimento” e escolha a modalidade: Presencial (informe "
+        "endereço/sala) ou Videoconferência (cole o link da sala). Audiência exige processo; atendimento pode ser "
+        "só com o cliente. Os de hoje e amanhã aparecem na Visão geral, com o botão “Entrar na sala” quando há link.",
         perm="juridico.view_audiencia",
-        palavras="audiencia data hora conciliacao instrucao link virtual",
+        palavras="audiencia atendimento data hora conciliacao instrucao link virtual video videoconferencia "
+        "presencial reuniao zoom teams meet",
         **_modulo("audiencias"),
     ),
     Artigo(
         "publicacoes",
         "Publicações",
-        "Em Publicações, a fila mostra as não tratadas, urgentes, tratadas e descartadas. Abra a publicação para "
-        "ler, analisar com IA (resumo, tipo de ato, urgência, providência e prazo sugeridos) e criar a tarefa "
-        "sugerida com um clique. Depois marque como tratada ou descarte; dá para reabrir se precisar.",
+        "Em Publicações, as publicações ficam salvas e separadas nas abas Não tratadas, Tratadas, Descartadas e "
+        "Todas, agrupadas por data. As buscas no DJEN (tela de Advogados) gravam cada publicação nova na fila, "
+        "sem duplicar. Abra a publicação (Acessar publicação), adicione o prazo (em dias úteis) ou a tarefa, e "
+        "clique em Concluir: ela passa para Tratadas. Também dá para concluir ou descartar várias de uma vez "
+        "marcando as caixas, e reabrir se precisar.",
         perm="juridico.view_publicacao",
-        palavras="publicacao intimacao diario tratar descartar reabrir analisar ia urgente radar",
+        palavras="publicacao intimacao diario tratar tratada nao tratada concluir descartar reabrir analisar ia "
+        "urgente radar djen prazo lote",
         **_modulo("publicacoes"),
     ),
     Artigo(

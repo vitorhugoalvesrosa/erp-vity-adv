@@ -5826,6 +5826,94 @@ body:has(.wa-composer, .wa-window-closed) .vity-window {
 .list-notice-actions {
     display: flex;
     flex-wrap: wrap;
+
+/* ---------- Escolha em botões (tipo e modalidade da audiência) ---------- */
+
+.form-label {
+    display: block;
+    margin-bottom: 6px;
+    color: var(--text-2);
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.choice-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.choice-pills .choice-pill {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text-2);
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.choice-pills .choice-pill:hover {
+    border-color: var(--brand);
+}
+
+.choice-pills .choice-pill input {
+    accent-color: var(--brand);
+    margin: 0;
+}
+
+.choice-pills .choice-pill:has(input:checked) {
+    border-color: var(--brand);
+    background: var(--brand-soft);
+    color: var(--brand-text);
+    font-weight: 600;
+}
+
+.choice-pills .choice-pill:has(input:focus-visible) {
+    box-shadow: 0 0 0 3px var(--ring);
+}
+
+/* ---------- Publicações (fila de triagem) ---------- */
+
+.button-sm {
+    min-height: 30px;
+    padding: 0 10px;
+    font-size: 13px;
+}
+
+.kpi-warning strong {
+    color: var(--warning);
+}
+
+.pub-kpis {
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+
+.pub-tabs {
+    flex-wrap: wrap;
+}
+
+.pub-tab-count {
+    display: inline-block;
+    min-width: 20px;
+    margin-left: 4px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--warning-soft);
+    color: var(--warning);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+}
+
+.pub-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     gap: 8px;
     margin-bottom: 16px;
 }
@@ -6019,6 +6107,30 @@ body:has(.wa-composer, .wa-window-closed) .vity-window {
 }
 
 .agenda-mes {
+
+.pub-filters .search-bar {
+    flex: 1 1 260px;
+    margin-bottom: 0;
+}
+
+.pub-filters .form-select {
+    width: auto;
+    max-width: 100%;
+}
+
+.pub-date {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.pub-date .form-control {
+    width: auto;
+}
+
+.pub-panel {
     padding: 0;
     overflow: hidden;
 }
@@ -6231,4 +6343,218 @@ body:has(.wa-composer, .wa-window-closed) .vity-window {
 
 .juris-links .chip {
     text-decoration: none;
+
+.pub-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.pub-bulk {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.pub-bulk[hidden] {
+    display: none;
+}
+
+.pub-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text-2);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.pub-group::first-letter {
+    text-transform: uppercase;
+}
+
+.pub-item {
+    display: grid;
+    grid-template-columns: 24px 120px minmax(0, 1fr) 190px 170px 170px;
+    gap: 12px 16px;
+    align-items: start;
+    padding: 16px;
+    border-bottom: 1px solid var(--border);
+}
+
+.pub-item:hover {
+    background: var(--surface-hover);
+}
+
+.pub-item.is-done {
+    opacity: 0.78;
+}
+
+.pub-check {
+    padding-top: 2px;
+}
+
+.pub-dates,
+.pub-diario,
+.pub-searched,
+.pub-side {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+    font-size: 13px;
+}
+
+.pub-dates small,
+.pub-diario small {
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.pub-main {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+}
+
+.pub-title {
+    color: var(--text);
+    font-weight: 600;
+}
+
+.pub-title:hover {
+    color: var(--brand-text);
+    text-decoration: underline;
+}
+
+.pub-process {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 8px;
+    font-size: 13px;
+}
+
+.pub-process small {
+    flex-basis: 100%;
+    color: var(--muted);
+}
+
+.pub-snippet {
+    display: -webkit-box;
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.5;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+}
+
+.pub-suggest {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+}
+
+.pub-chip {
+    padding: 4px 10px;
+    border: 1px solid var(--brand);
+    border-radius: 999px;
+    background: var(--brand-soft);
+    color: var(--brand-text);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.pub-chip:hover {
+    background: var(--brand);
+    color: #fff;
+}
+
+.pub-side {
+    justify-items: end;
+    text-align: right;
+}
+
+.pub-actions form {
+    display: flex;
+    gap: 4px;
+}
+
+@media (max-width: 1200px) {
+    .pub-item {
+        grid-template-columns: 24px 110px minmax(0, 1fr) 170px;
+    }
+
+    .pub-diario,
+    .pub-searched {
+        grid-column: 3;
+    }
+
+    .pub-side {
+        grid-column: 4;
+        grid-row: 1 / span 3;
+    }
+}
+
+@media (max-width: 720px) {
+    .pub-item {
+        grid-template-columns: 24px minmax(0, 1fr);
+    }
+
+    .pub-dates,
+    .pub-main,
+    .pub-diario,
+    .pub-searched,
+    .pub-side {
+        grid-column: 2;
+        grid-row: auto;
+    }
+
+    .pub-side {
+        justify-items: start;
+        text-align: left;
+    }
+}
+
+.pub-info {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 6px 16px;
+    margin-bottom: 16px;
+    font-size: 14px;
+}
+
+.pub-info dt {
+    color: var(--muted);
+}
+
+.pub-info dd {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.pub-prazo-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.pub-prazo-form .form-control {
+    width: 80px;
 }

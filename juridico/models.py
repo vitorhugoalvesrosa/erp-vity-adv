@@ -1,3 +1,5 @@
+import calendar
+import datetime
 from decimal import Decimal
 
 from django.conf import settings
@@ -15,6 +17,21 @@ UFS = [
         "PB", "PR", "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO",
     )
 ]
+
+
+def somar_dias_uteis(inicio, dias):
+    """Conta `dias` úteis a partir do dia seguinte a `inicio` (só pula sábado e domingo, não feriados)."""
+    data = inicio
+    while dias > 0:
+        data += datetime.timedelta(days=1)
+        if data.weekday() < 5:
+            dias -= 1
+    return data
+
+
+def proximo_dia_util(data):
+    """Dia útil seguinte: a publicação no DJEN conta do primeiro dia útil após a disponibilização."""
+    return somar_dias_uteis(data, 1)
 
 
 def somente_digitos(valor):
@@ -194,6 +211,14 @@ class Prazo(models.Model):
     data_vencimento = models.DateField("Vencimento")
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.ABERTO)
     observacoes = models.TextField("Observações", blank=True)
+    publicacao = models.ForeignKey(
+        "Publicacao",
+        on_delete=models.SET_NULL,
+        related_name="prazos",
+        null=True,
+        blank=True,
+        editable=False,
+    )
     criado_em = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -214,6 +239,12 @@ class Tarefa(models.Model):
         EM_ANDAMENTO = "em_andamento", "Em andamento"
         CONCLUIDA = "concluida", "Concluída"
         CANCELADA = "cancelada", "Cancelada"
+
+    class Recorrencia(models.TextChoices):
+        NAO_REPETE = "nao_repete", "Não se repete"
+        DIAS_UTEIS = "dias_uteis", "Todos os dias úteis (seg. a sex.)"
+        SEMANAL = "semanal", "Toda semana (mesmo dia da semana)"
+        MENSAL = "mensal", "Todo mês (mesmo dia do mês)"
 
     processo = models.ForeignKey(
         Processo,
@@ -244,6 +275,21 @@ class Tarefa(models.Model):
         "ColunaKanban", on_delete=models.SET_NULL, null=True, blank=True, related_name="tarefas",
         verbose_name="Coluna no quadro", help_text="Em branco, a tarefa fica na primeira coluna do seu status.",
     )
+    recorrencia = models.CharField(
+        "Repetir",
+        max_length=20,
+        choices=Recorrencia.choices,
+        default=Recorrencia.NAO_REPETE,
+        help_text="Ao concluir, a próxima tarefa da série é criada automaticamente.",
+    )
+    recorrencia_fim = models.DateField(
+        "Repetir até",
+        null=True,
+        blank=True,
+        help_text="Opcional. Sem data, a tarefa se repete sem fim.",
+    )
+    # Marca que a ocorrência seguinte já foi gerada (evita duplicar ao reabrir e concluir de novo).
+    proxima_criada = models.BooleanField(default=False, editable=False)
     concluida_em = models.DateTimeField(null=True, blank=True)
     criada_em = models.DateTimeField(auto_now_add=True)
 
@@ -251,6 +297,61 @@ class Tarefa(models.Model):
         ordering = ["status", "vencimento", "-prioridade"]
         verbose_name = "Tarefa"
         verbose_name_plural = "Tarefas"
+
+    @property
+    def recorrente(self):
+        return self.recorrencia != self.Recorrencia.NAO_REPETE
+
+    @staticmethod
+    def _avancar(data, recorrencia, dia_mes):
+        if recorrencia == Tarefa.Recorrencia.DIAS_UTEIS:
+            data += datetime.timedelta(days=1)
+            while data.weekday() >= 5:  # sábado e domingo
+                data += datetime.timedelta(days=1)
+            return data
+        if recorrencia == Tarefa.Recorrencia.SEMANAL:
+            return data + datetime.timedelta(weeks=1)
+        # Mensal: mesmo dia do mês; em meses mais curtos, o último dia (31 → 30, 28/29).
+        ano, mes = (data.year + 1, 1) if data.month == 12 else (data.year, data.month + 1)
+        return datetime.date(ano, mes, min(dia_mes, calendar.monthrange(ano, mes)[1]))
+
+    def proxima_data(self, hoje=None):
+        """Próximo vencimento da série, sempre a partir de hoje (atrasadas não geram passado)."""
+        if not self.recorrente:
+            return None
+        hoje = hoje or timezone.localdate()
+        base = self.vencimento or hoje
+        dia_mes = base.day
+        proxima = self._avancar(base, self.recorrencia, dia_mes)
+        while proxima < hoje:
+            proxima = self._avancar(proxima, self.recorrencia, dia_mes)
+        if self.recorrencia_fim and proxima > self.recorrencia_fim:
+            return None
+        return proxima
+
+    def gerar_proxima(self):
+        """Cria a próxima ocorrência se esta tarefa recorrente estiver concluída."""
+        if self.status != self.Status.CONCLUIDA or not self.recorrente or self.proxima_criada:
+            return None
+        Tarefa.objects.filter(pk=self.pk).update(proxima_criada=True)
+        self.proxima_criada = True
+        data = self.proxima_data()
+        if data is None:
+            return None
+        return Tarefa.objects.create(
+            processo=self.processo,
+            titulo=self.titulo,
+            descricao=self.descricao,
+            responsavel=self.responsavel,
+            prioridade=self.prioridade,
+            vencimento=data,
+            recorrencia=self.recorrencia,
+            recorrencia_fim=self.recorrencia_fim,
+        )
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        self.proxima_ocorrencia = self.gerar_proxima()
 
 
 class Publicacao(models.Model):
@@ -261,11 +362,18 @@ class Publicacao(models.Model):
         null=True,
         blank=True,
     )
-    monitoramento = models.CharField("CPF/CNPJ/OAB monitorado", max_length=30)
-    tribunal = models.CharField("Tribunal", max_length=100)
+    monitoramento = models.CharField("Nome pesquisado (OAB/CPF/CNPJ)", max_length=255)
+    tribunal = models.CharField("Tribunal / diário", max_length=100)
+    orgao = models.CharField("Órgão (vara)", max_length=255, blank=True)
+    tipo_comunicacao = models.CharField("Tipo de comunicação", max_length=100, blank=True)
+    numero_processo = models.CharField("Número do processo", max_length=25, blank=True)
     titulo = models.CharField("Título", max_length=255)
     conteudo = models.TextField("Conteúdo")
+    disponibilizada_em = models.DateField("Divulgada em", null=True, blank=True)
     publicada_em = models.DateField("Data da publicação")
+    link = models.URLField("Inteiro teor", max_length=500, blank=True)
+    # Identificador da comunicação no DJEN: evita gravar a mesma publicação duas vezes.
+    djen_id = models.CharField(max_length=64, unique=True, null=True, blank=True, editable=False)
     capturada_em = models.DateTimeField(auto_now_add=True)
     urgente = models.BooleanField("Urgente", default=False)
     processada = models.BooleanField("Tratada", default=False)
@@ -309,6 +417,24 @@ class Publicacao(models.Model):
         verbose_name = "Publicação"
         verbose_name_plural = "Publicações"
 
+    def __str__(self):
+        return self.titulo
+
+    @property
+    def situacao(self):
+        if self.processada:
+            return "tratada"
+        if self.descartada:
+            return "descartada"
+        return "nao_tratada"
+
+    def marcar(self, acao):
+        """acao: 'concluir' (tratada), 'descartar' ou 'reabrir' (volta para não tratada)."""
+        self.processada = acao == "concluir"
+        self.descartada = acao == "descartar"
+        self.tratada_em = None if acao == "reabrir" else timezone.now()
+        self.save(update_fields=["processada", "descartada", "tratada_em"])
+
 
 class Audiencia(models.Model):
     class Status(models.TextChoices):
@@ -317,14 +443,37 @@ class Audiencia(models.Model):
         ADIADA = "adiada", "Adiada"
         CANCELADA = "cancelada", "Cancelada"
 
+    class Tipo(models.TextChoices):
+        AUDIENCIA = "audiencia", "Audiência"
+        ATENDIMENTO = "atendimento", "Atendimento"
+
+    class Modalidade(models.TextChoices):
+        PRESENCIAL = "presencial", "Presencial"
+        VIDEOCONFERENCIA = "videoconferencia", "Videoconferência"
+
+    tipo = models.CharField("Tipo", max_length=20, choices=Tipo.choices, default=Tipo.AUDIENCIA)
     processo = models.ForeignKey(
         Processo,
         on_delete=models.CASCADE,
         related_name="audiencias",
+        null=True,
+        blank=True,
+        help_text="Obrigatório para audiência. No atendimento, é opcional.",
+    )
+    cliente = models.ForeignKey(
+        Conta,
+        on_delete=models.SET_NULL,
+        related_name="audiencias",
+        null=True,
+        blank=True,
+        verbose_name="Cliente",
+        help_text="Para atendimentos sem processo.",
     )
     titulo = models.CharField("Título", max_length=255)
     data_hora = models.DateTimeField("Data e hora")
-    modalidade = models.CharField("Modalidade", max_length=50, default="presencial")
+    modalidade = models.CharField(
+        "Modalidade", max_length=50, choices=Modalidade.choices, default=Modalidade.PRESENCIAL
+    )
     local = models.CharField("Local ou link", max_length=255, blank=True)
     responsavel = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -347,6 +496,15 @@ class Audiencia(models.Model):
 
     def __str__(self):
         return f"{self.titulo} - {self.data_hora:%d/%m/%Y %H:%M}"
+
+    @property
+    def por_video(self):
+        return self.modalidade == self.Modalidade.VIDEOCONFERENCIA
+
+    @property
+    def link_video(self):
+        local = (self.local or "").strip()
+        return local if self.por_video and local.startswith(("https://", "http://")) else ""
 
 
 class IntegracaoTribunal(models.Model):

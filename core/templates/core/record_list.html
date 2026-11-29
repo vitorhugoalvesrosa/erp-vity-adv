@@ -8,7 +8,10 @@
             <p>{{ page_obj.paginator.count }} registro{{ page_obj.paginator.count|pluralize }}{% if search %} para “{{ search }}”{% endif %}</p>
         </div>
         {% if can_add %}
-            <a class="button" href="{% url 'record-create' module=active_module %}{% if active_module == 'contas' %}?depois=documentos{% endif %}"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg> {{ new_label }} {{ module.singular }}</a>
+            <div class="page-heading-actions">
+            <a class="button" href="{% url 'record-create' module=active_module %}{% if active_module == 'contas' %}?depois=documentos{% endif %}"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg> {% if active_module == "audiencias" %}Nova audiência{% else %}{{ new_label }} {{ module.singular }}{% endif %}</a>
+            {% if active_module == "audiencias" %}<a class="button button-secondary" href="{% url 'record-create' module='audiencias' %}?tipo=atendimento"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg> Novo atendimento</a>{% endif %}
+            </div>
         {% endif %}
     </header>
 

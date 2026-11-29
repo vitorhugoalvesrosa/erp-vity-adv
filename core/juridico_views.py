@@ -236,6 +236,12 @@ def kanban_mover(request, pk):
     tarefa.status = status
     tarefa.coluna = coluna
     tarefa.save(update_fields=["status", "coluna", "concluida_em"])
+    proxima = getattr(tarefa, "proxima_ocorrencia", None)
+    if proxima:
+        messages.info(
+            request,
+            f"Tarefa recorrente: a próxima “{proxima.titulo}” foi agendada para {proxima.vencimento:%d/%m/%Y}.",
+        )
     if request.headers.get("x-requested-with") == "fetch":
         return JsonResponse({"id": tarefa.pk, "status": tarefa.status, "coluna": coluna.pk if coluna else None})
     return redirect(request.POST.get("next") or "kanban")
