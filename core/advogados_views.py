@@ -101,6 +101,12 @@ def advogado_buscar_djen(request, pk):
                 f"{resumo['processos']} processo(s) encontrados em {resumo['publicacoes']} publicação(ões): "
                 f"{resumo['vinculados']} já estavam no ERP e foram vinculados, {resumo['novos']} ainda não cadastrados."
             )
+            novas = resumo.get("novas_publicacoes", 0)
+            texto += (
+                f" {novas} publicação(ões) nova(s) entraram na fila de Publicações como não tratadas."
+                if novas
+                else " Nenhuma publicação nova: as encontradas já estavam na fila."
+            )
             messages.success(request, texto)
             if resumo.get("incompleto"):
                 messages.warning(request, "Havia mais publicações do que o limite de uma busca. Busque com um período menor.")

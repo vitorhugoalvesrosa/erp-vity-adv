@@ -4,6 +4,8 @@ A API é pública, mas só atende acessos vindos do Brasil. Fora do Brasil (o Re
 EUA), aponte DJEN_BASE_URL para um ponto de acesso no Brasil — veja deploy/djen-proxy/.
 """
 
+import hashlib
+import html
 import json
 import time
 from datetime import date, timedelta
@@ -15,8 +17,9 @@ from urllib.request import Request, urlopen
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
+from django.utils.html import strip_tags
 
-from .models import Advogado, Processo, ProcessoEncontrado, somente_digitos
+from .models import Advogado, Processo, ProcessoEncontrado, Publicacao, proximo_dia_util, somente_digitos
 
 URL_OFICIAL = "https://comunicaapi.pje.jus.br/api/v1/comunicacao"
 POR_PAGINA = 100
@@ -176,6 +179,65 @@ def _juntar(nomes):
     return ", ".join(sorted(nomes))[:500]
 
 
+def _texto(item):
+    bruto = str(item.get("texto") or "")
+    # O DJEN manda o teor em HTML; na fila guardamos texto limpo, com quebras de linha.
+    for tag in ("<br>", "<br/>", "<br />", "</p>", "</div>"):
+        bruto = bruto.replace(tag, "\n").replace(tag.upper(), "\n")
+    linhas = [linha.strip() for linha in html.unescape(strip_tags(bruto)).splitlines()]
+    return "\n".join(linha for linha in linhas if linha)
+
+
+def _djen_id(item, digitos, data, texto):
+    chave = str(item.get("id") or item.get("hash") or "").strip()
+    if chave:
+        return chave[:64]
+    return hashlib.sha1(f"{digitos}|{data}|{texto[:500]}".encode()).hexdigest()
+
+
+def salvar_publicacoes(itens, advogado, processos_por_digitos):
+    """Grava cada comunicação do DJEN como publicação não tratada. Devolve quantas eram novas."""
+    novas = []
+    vistos = set()
+    for item in itens:
+        if not isinstance(item, dict):
+            continue
+        digitos = somente_digitos(item.get("numero_processo") or item.get("numeroprocessocommascara"))
+        data = _data(item.get("data_disponibilizacao") or item.get("datadisponibilizacao") or "")
+        if not data:
+            continue
+        texto = _texto(item)
+        chave = _djen_id(item, digitos, data, texto)
+        if chave in vistos:
+            continue
+        vistos.add(chave)
+        tipo = str(item.get("tipoComunicacao") or "").strip()
+        classe = str(item.get("nomeClasse") or "").strip()
+        link = str(item.get("link") or "")
+        novas.append(
+            Publicacao(
+                djen_id=chave,
+                processo=processos_por_digitos.get(digitos),
+                numero_processo=formatar_cnj(digitos) if len(digitos) == 20 else "",
+                monitoramento=f"{advogado.nome} ({advogado.oab})"[:255],
+                tribunal=str(item.get("siglaTribunal") or "DJEN")[:100],
+                orgao=str(item.get("nomeOrgao") or "")[:255],
+                tipo_comunicacao=tipo[:100],
+                titulo=(" · ".join(filter(None, [tipo or "Comunicação", classe])))[:255],
+                conteudo=texto or "Publicação sem texto no DJEN. Abra o inteiro teor.",
+                disponibilizada_em=data,
+                publicada_em=proximo_dia_util(data),
+                link=link[:500] if link.startswith("https://") else "",
+            )
+        )
+    existentes = set(
+        Publicacao.objects.filter(djen_id__in=[p.djen_id for p in novas]).values_list("djen_id", flat=True)
+    )
+    novas = [p for p in novas if p.djen_id not in existentes]
+    Publicacao.objects.bulk_create(novas, ignore_conflicts=True)
+    return len(novas)
+
+
 def sincronizar_advogado(advogado: Advogado, dias=365, espera=time.sleep):
     """Busca a OAB no DJEN, grava os processos encontrados e vincula os que já estão no ERP."""
     try:
@@ -211,6 +273,7 @@ def sincronizar_advogado(advogado: Advogado, dias=365, espera=time.sleep):
                 resumo["novos"] += 1
             registro.save()
             registro.advogados.add(advogado)
+        resumo["novas_publicacoes"] = salvar_publicacoes(itens, advogado, existentes)
     mensagem = f"{resumo['processos']} processo(s) em {resumo['publicacoes']} publicação(ões)"
     if total and total > len(itens):
         mensagem += f" — lidas {len(itens)} de {total}; busque de novo com período menor"

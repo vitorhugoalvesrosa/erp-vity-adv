@@ -16,7 +16,14 @@
             <div class="form-grid">
                 {% for field in form %}
                     <div class="form-field {% if field.name == 'descricao' or field.name == 'recipients' or field.name == 'message' or field.name == 'advogados' or field.name == 'corpo' or field.name == 'endereco' %}is-wide{% endif %}" id="field-row-{{ field.name }}">
-                        {% if field.field.widget.input_type == "checkbox" and not field.field.widget.allow_multiple_selected %}
+                        {% if field.field.widget.input_type == "radio" %}
+                            <span class="form-label" id="label-{{ field.name }}">{{ field.label }}</span>
+                            <div class="choice-pills" role="radiogroup" aria-labelledby="label-{{ field.name }}">
+                                {% for radio in field %}
+                                    <label class="choice-pill" for="{{ radio.id_for_label }}">{{ radio.tag }}<span>{{ radio.choice_label }}</span></label>
+                                {% endfor %}
+                            </div>
+                        {% elif field.field.widget.input_type == "checkbox" and not field.field.widget.allow_multiple_selected %}
                             <label class="form-checkbox-row" for="{{ field.id_for_label }}">{{ field }} {{ field.label }}</label>
                         {% else %}
                             <label for="{{ field.id_for_label }}">{{ field.label }}</label>
@@ -76,6 +83,45 @@
                         if (endereco && endereco.value.endsWith(", ")) endereco.focus();
                     } catch (erro) {}
                 });
+            })();
+        </script>
+    {% endif %}
+    {% if active_module == "audiencias" %}
+        <script>
+            (() => {
+                const valor = (nome) => document.querySelector(`input[name="${nome}"]:checked`)?.value;
+                const rotulo = (campo, texto) => {
+                    const label = document.querySelector(`#field-row-${campo} label[for="id_${campo}"]`);
+                    if (label) label.textContent = texto;
+                };
+                const local = document.getElementById("id_local");
+                const atualizar = () => {
+                    const atendimento = valor("tipo") === "atendimento";
+                    const video = valor("modalidade") === "videoconferencia";
+                    rotulo("processo", atendimento ? "Processo (opcional)" : "Processo");
+                    const cliente = document.getElementById("field-row-cliente");
+                    if (cliente) cliente.hidden = !atendimento;
+                    rotulo("local", video ? "Link da videoconferência" : "Endereço / sala");
+                    if (local) {
+                        local.placeholder = video ? "https://… (Zoom, Teams, Meet, sala virtual do tribunal)" : "Ex.: Fórum Central, sala 302";
+                        local.inputMode = video ? "url" : "text";
+                    }
+                    rotulo("titulo", atendimento ? "Assunto do atendimento" : "Título da audiência");
+                };
+                document.querySelectorAll('input[name="tipo"], input[name="modalidade"]').forEach((r) => r.addEventListener("change", atualizar));
+                atualizar();
+            })();
+        </script>
+    {% endif %}
+    {% if active_module == "tarefas" %}
+        <script>
+            (() => {
+                const repetir = document.getElementById("id_recorrencia");
+                const ate = document.getElementById("field-row-recorrencia_fim");
+                if (!repetir || !ate) return;
+                const atualizar = () => { ate.hidden = repetir.value === "nao_repete"; };
+                repetir.addEventListener("change", atualizar);
+                atualizar();
             })();
         </script>
     {% endif %}

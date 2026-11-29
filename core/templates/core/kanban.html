@@ -53,6 +53,12 @@
                                         {{ tarefa.vencimento|date:"d/m" }}
                                     </span>
                                 {% endif %}
+                                {% if tarefa.recorrente %}
+                                    <span title="{{ tarefa.get_recorrencia_display }}{% if tarefa.recorrencia_fim %} · até {{ tarefa.recorrencia_fim|date:'d/m/Y' }}{% endif %}">
+                                        <svg class="icon icon-xs" aria-hidden="true"><use href="#icon-clock"></use></svg>
+                                        {% if tarefa.recorrencia == 'dias_uteis' %}Dias úteis{% elif tarefa.recorrencia == 'semanal' %}Semanal{% else %}Mensal{% endif %}
+                                    </span>
+                                {% endif %}
                                 {% if tarefa.processo %}<a class="text-link" href="{% url 'processo-ai' pk=tarefa.processo.pk %}">{{ tarefa.processo.numero_cnj|truncatechars:18 }}</a>{% endif %}
                             </div>
                             <div class="kanban-card-meta">
