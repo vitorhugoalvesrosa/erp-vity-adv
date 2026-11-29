@@ -185,3 +185,24 @@ class DominiosDoEscritorioInicialTests(TestCase):
             self.assertTrue({"erp-teste.onrender.com", "erp.escritorio-teste.com.br"} <= dominios)
         finally:
             connection.set_tenant(inicial)
+
+
+class NomeDoEscritorioInicialTests(TestCase):
+    def _preparar(self, **ambiente):
+        from clientes.management.commands.preparar_escritorios import Command
+
+        inicial = connection.tenant
+        connection.set_schema_to_public()
+        try:
+            with mock.patch.dict(os.environ, ambiente):
+                return Command(stdout=StringIO())._garantir_escritorio_inicial(schema_inicial())
+        finally:
+            connection.set_tenant(inicial)
+
+    def test_nome_padrao_e_renomeacao(self):
+        Escritorio.objects.filter(schema_name=schema_inicial()).update(nome="Escritório principal")
+        self.assertEqual(self._preparar(ERP_ESCRITORIO_INICIAL_NOME="").nome, "ERP VITY ADV - Benites Silva")
+        self.assertEqual(self._preparar(ERP_ESCRITORIO_INICIAL_NOME="ERP VITY ADV - DEV").nome, "ERP VITY ADV - DEV")
+        # Sem a variável, um nome escolhido no painel não é sobrescrito.
+        Escritorio.objects.filter(schema_name=schema_inicial()).update(nome="Nome do painel")
+        self.assertEqual(self._preparar(ERP_ESCRITORIO_INICIAL_NOME="").nome, "Nome do painel")

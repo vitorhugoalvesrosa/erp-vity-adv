@@ -16,6 +16,11 @@ from clientes.services import (
 from clientes.tenancy import schema_inicial
 
 
+# Nome do escritório inicial quando ERP_ESCRITORIO_INICIAL_NOME não está configurada.
+NOME_INICIAL_PADRAO = "ERP VITY ADV - Benites Silva"
+NOMES_ANTIGOS = {"Escritório principal"}
+
+
 def _lista_do_ambiente(nome, padrao=""):
     return [item.strip() for item in os.getenv(nome, padrao).split(",") if item.strip()]
 
@@ -58,12 +63,18 @@ class Command(BaseCommand):
         connection.set_schema_to_public()
 
     def _garantir_escritorio_inicial(self, schema):
+        nome_do_ambiente = os.getenv("ERP_ESCRITORIO_INICIAL_NOME", "").strip()
+        nome = nome_do_ambiente or NOME_INICIAL_PADRAO
         escritorio = Escritorio.objects.filter(schema_name=schema).first()
         if escritorio is None:
-            nome = os.getenv("ERP_ESCRITORIO_INICIAL_NOME", "").strip() or "Escritório principal"
             escritorio = Escritorio(schema_name=schema, nome=nome)
             escritorio.save()
             self.stdout.write(self.style.SUCCESS(f'Escritório inicial "{nome}" cadastrado.'))
+        elif escritorio.nome != nome and (nome_do_ambiente or escritorio.nome in NOMES_ANTIGOS):
+            # A variável de ambiente manda no nome: trocar o valor renomeia no próximo deploy.
+            antigo, escritorio.nome = escritorio.nome, nome
+            escritorio.save(update_fields=["nome"])
+            self.stdout.write(self.style.SUCCESS(f'Escritório inicial renomeado de "{antigo}" para "{nome}".'))
 
         # O domínio do Render vale sempre; ERP_ESCRITORIO_INICIAL_DOMINIOS acrescenta os
         # domínios próprios (ex.: erp.seuescritorio.com.br) em vez de substituí-lo.
