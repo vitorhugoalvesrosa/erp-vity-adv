@@ -6,6 +6,7 @@ from django.utils import timezone
 
 from crm.models import Conta, Proposta
 from financeiro.models import (
+    TaxaCartao,
     ComissaoParceiro,
     CategoriaFinanceira,
     Contrato,
@@ -534,6 +535,32 @@ class ArtigoAjudaForm(ERPModelForm):
         model = ArtigoAjuda
         fields = ("titulo", "texto", "palavras", "ativo")
         widgets = {"texto": forms.Textarea(attrs={"rows": 8})}
+
+
+class TaxaCartaoForm(ERPModelForm):
+    class Meta:
+        model = TaxaCartao
+        fields = ("parcelas", "percentual")
+        help_texts = {"percentual": "Percentual descontado pela maquininha/banco. Ex.: 3,99 para 3,99%."}
+
+
+class CobrancaForm(forms.Form):
+    forma = forms.ChoiceField(label="Forma de pagamento", widget=forms.RadioSelect)
+    parcelas = forms.TypedChoiceField(label="Parcelas no cartão", coerce=int, initial=1)
+    repassar_taxa = forms.BooleanField(
+        label="Repassar a taxa do cartão ao cliente", required=False,
+        help_text="O cliente paga a mais para o escritório receber o valor cheio da parcela.",
+    )
+
+    def __init__(self, *args, **kwargs):
+        from financeiro.models import Cobranca
+
+        super().__init__(*args, **kwargs)
+        self.fields["forma"].choices = Cobranca.Forma.choices
+        self.fields["forma"].initial = Cobranca.Forma.LIVRE
+        parcelas = list(TaxaCartao.objects.values_list("parcelas", flat=True)) or [1]
+        self.fields["parcelas"].choices = [(n, f"{n}x") for n in parcelas]
+        self.fields["parcelas"].widget.attrs["class"] = "form-select"
 
 
 class ColunaKanbanForm(ERPModelForm):

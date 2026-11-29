@@ -118,6 +118,69 @@ ARTIGOS = [
         **_modulo("advogados"),
     ),
     Artigo(
+        "cobrancas",
+        "Cobrança por boleto, Pix ou cartão (baixa automática)",
+        "Em Financeiro → Contas a receber, clique em “Gerar cobrança” na parcela e escolha boleto, Pix, cartão "
+        "(com parcelas) ou deixar o cliente escolher. No cartão, a tabela mostra quanto você recebe e permite "
+        "repassar a taxa ao cliente. Depois, copie o link, a linha digitável ou o Pix, ou use “Enviar pelo "
+        "WhatsApp”. Quando o cliente paga, o banco avisa o sistema: a parcela fica paga, a tarifa do banco vai "
+        "para Contas a pagar e as comissões dos parceiros são geradas. Acompanhe em Financeiro → Cobranças.",
+        perm="financeiro.view_cobranca",
+        palavras="boleto pix cartao cobranca cobrar banco asaas baixa automatica link pagamento parcela",
+        url_name="cobrancas",
+    ),
+    Artigo(
+        "taxas-cartao",
+        "Taxas do cartão de crédito",
+        "Em Financeiro → Taxas do cartão, veja o simulador: para cada parcelamento (1x a 10x), a taxa, quanto o "
+        "escritório recebe e quanto cobrar para repassar a taxa ao cliente. “Editar taxas” altera a tabela.",
+        perm="financeiro.view_taxacartao",
+        palavras="taxa cartao credito juros parcelamento maquininha simulador repasse",
+        url_name="simulador-cartao",
+    ),
+    Artigo(
+        "assinaturas",
+        "Assinar documentos (Autentique e certificado ICP-Brasil)",
+        "Em Clientes → Documentos e anexos, clique em “Assinar” ao lado da procuração, declaração ou de um anexo "
+        "PDF; em Contratos, use “Enviar para assinatura”. Na tela do documento: “Assinar com certificado A1” "
+        "aplica a assinatura digital ICP-Brasil do escritório; em “Assinatura do cliente”, informe os signatários "
+        "e envie pelo Autentique (e-mail, WhatsApp ou só o link). Quando todos assinam, baixe o PDF assinado. "
+        "A lista completa fica em Jurídico → Assinaturas.",
+        perm="juridico.view_documentoassinatura",
+        palavras="assinar assinatura autentique certificado a1 icp brasil digital procuracao contrato documento",
+        url_name="assinaturas",
+    ),
+    Artigo(
+        "jurisprudencia",
+        "Pesquisa de jurisprudência",
+        "Em Jurídico → Jurisprudência, digite os termos e pesquise de uma vez no STF, STJ, TST, TSE, STM, em todos os "
+        "Tribunais de Justiça, TRFs e TRTs, ou no JusBrasil. Cada link abre a busca no site do tribunal; “Abrir "
+        "todos” abre o grupo inteiro em abas.",
+        perm="juridico.view_processo",
+        palavras="jurisprudencia julgado acordao sumula pesquisa tribunais stf stj tj trf trt",
+        url_name="jurisprudencia",
+    ),
+    Artigo(
+        "datajud",
+        "Andamento pelo DataJud (todos os tribunais)",
+        "Na ficha do processo, em Últimas movimentações, clique em “Atualizar pelo DataJud”. O sistema identifica o "
+        "tribunal pelo número CNJ (qualquer TJ, TRF, TRT, TRE ou superior) e importa as movimentações novas. "
+        "Processos em segredo de justiça não aparecem no DataJud.",
+        perm="juridico.change_processo",
+        palavras="datajud cnj andamento movimentacao atualizar processo tribunal brasil importar",
+        **_modulo("processos"),
+    ),
+    Artigo(
+        "integracoes",
+        "Integrações e APIs",
+        "Em Administração → Integrações e APIs ficam todas as conexões: banco e cobranças (Asaas), Autentique, "
+        "certificado A1, DataJud, DJEN, WhatsApp, e-mail e IA. Cada uma mostra a situação, os passos para "
+        "configurar e o botão “Testar conexão”.",
+        superuser=True,
+        palavras="integracao api chave token configurar asaas autentique datajud djen banco",
+        url_name="integracoes",
+    ),
+    Artigo(
         "agenda",
         "Agenda do escritório",
         "Em Jurídico → Agenda, veja audiências, prazos e tarefas por dia, semana ou mês. Use as setas e “Hoje” "

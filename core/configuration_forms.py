@@ -6,8 +6,9 @@ from django import forms
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.utils import timezone
 
-from core.models import A1Certificate, AIConfiguration, CompanyProfile, SMTPConfiguration
+from core.models import A1Certificate, AIConfiguration, CompanyProfile, IntegracaoAPI, SMTPConfiguration
 from core.secure_storage import encrypt_bytes, encrypt_text, validate_encryption_key
+from financeiro.models import ConfiguracaoCobranca
 
 
 LOGO_CONTENT_TYPES = {"PNG": "image/png", "JPEG": "image/jpeg", "WEBP": "image/webp"}
@@ -414,6 +415,122 @@ class AIConfigurationForm(forms.ModelForm):
             instance.last_test_at = None
             instance.last_test_ok = False
             instance.last_test_message = ""
+        if commit:
+            instance.save()
+        return instance
+
+
+class ConfiguracaoCobrancaForm(forms.ModelForm):
+    api_key = forms.CharField(
+        label="Chave de API",
+        required=False,
+        strip=True,
+        widget=forms.PasswordInput(attrs={"autocomplete": "off", "class": "form-control", "spellcheck": "false"}),
+        help_text="No Asaas: Integrações → Chaves de API. Criptografada no banco e nunca exibida. Em branco, mantém a atual.",
+    )
+
+    class Meta:
+        model = ConfiguracaoCobranca
+        fields = ("provedor", "ambiente", "api_key", "ativa", "multa_percentual", "juros_mensal", "dias_vencimento_padrao")
+        widgets = {
+            "provedor": forms.Select(attrs={"class": "form-select"}),
+            "ambiente": forms.Select(attrs={"class": "form-select"}),
+            "multa_percentual": forms.NumberInput(attrs={"class": "form-control", "step": "0.01"}),
+            "juros_mensal": forms.NumberInput(attrs={"class": "form-control", "step": "0.01"}),
+            "dias_vencimento_padrao": forms.NumberInput(attrs={"class": "form-control"}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.pk and self.instance.api_key_hint:
+            self.fields["api_key"].help_text = (
+                f"Chave atual termina em …{self.instance.api_key_hint}. Em branco, mantém a chave atual."
+            )
+
+    def clean(self):
+        cleaned_data = super().clean()
+        api_key = cleaned_data.get("api_key")
+        if not api_key and not self.instance.tem_chave:
+            self.add_error("api_key", "Informe a chave de API.")
+        if api_key:
+            if len(api_key) < 20 or any(char.isspace() for char in api_key):
+                self.add_error("api_key", "A chave informada não parece válida.")
+            try:
+                validate_encryption_key()
+            except ImproperlyConfigured as exc:
+                self.add_error("api_key", str(exc))
+        return cleaned_data
+
+    def save(self, commit=True):
+        from financeiro.cobranca import garantir_webhook_token, salvar_chave
+
+        instance = super().save(commit=False)
+        api_key = self.cleaned_data.get("api_key")
+        if api_key:
+            salvar_chave(instance, api_key)
+        if commit:
+            instance.save()
+            garantir_webhook_token(instance)
+        return instance
+
+
+class IntegracaoAPIForm(forms.ModelForm):
+    chave = forms.CharField(
+        label="Chave / token",
+        required=False,
+        strip=True,
+        widget=forms.PasswordInput(attrs={"autocomplete": "off", "class": "form-control", "spellcheck": "false"}),
+        help_text="Criptografada no banco e nunca exibida. Em branco, mantém a atual.",
+    )
+
+    class Meta:
+        model = IntegracaoAPI
+        fields = ("endereco", "chave", "ativa")
+        widgets = {"endereco": forms.URLInput(attrs={"class": "form-control"})}
+
+    def __init__(self, *args, servico, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.servico = servico
+        if servico != "djen":
+            del self.fields["endereco"]
+        else:
+            self.fields["endereco"].label = "Endereço do ponto de acesso"
+            self.fields["endereco"].help_text = "Ex.: https://seu-projeto.vercel.app/api/comunicacao"
+            self.fields["chave"].label = "Senha do ponto de acesso (PROXY_TOKEN)"
+        if servico == "datajud":
+            self.fields["chave"].help_text = (
+                "Opcional: em branco, usa a chave pública divulgada pelo CNJ. Troque se o CNJ publicar uma nova."
+            )
+        if self.instance.pk and self.instance.chave_hint:
+            self.fields["chave"].help_text = f"Atual termina em …{self.instance.chave_hint}. Em branco, mantém a atual."
+
+    def clean(self):
+        cleaned = super().clean()
+        chave = cleaned.get("chave")
+        if self.servico == "autentique" and not chave and not self.instance.tem_chave:
+            self.add_error("chave", "Informe o token de API do Autentique.")
+        if self.servico == "djen" and not cleaned.get("endereco"):
+            self.add_error("endereco", "Informe o endereço do ponto de acesso.")
+        if self.servico == "djen" and (cleaned.get("endereco") or "") and not cleaned["endereco"].startswith("https://"):
+            self.add_error("endereco", "Use um endereço começando com https://.")
+        if chave:
+            if any(ch.isspace() for ch in chave) or len(chave) < 8:
+                self.add_error("chave", "A chave informada não parece válida.")
+            try:
+                validate_encryption_key()
+            except ImproperlyConfigured as exc:
+                self.add_error("chave", str(exc))
+        return cleaned
+
+    def save(self, commit=True):
+        import secrets
+
+        instance = super().save(commit=False)
+        instance.servico = self.servico
+        if self.cleaned_data.get("chave"):
+            instance.definir_chave(self.cleaned_data["chave"])
+        if not instance.webhook_token:
+            instance.webhook_token = secrets.token_urlsafe(32)
         if commit:
             instance.save()
         return instance

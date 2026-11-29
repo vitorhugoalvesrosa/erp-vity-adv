@@ -33,8 +33,22 @@ class DJENBloqueado(DJENErro):
     pass
 
 
+def configuracao_proxy():
+    """(url, token) do ponto de acesso no Brasil: Integrações e APIs tem prioridade sobre o ambiente."""
+    from core.models import IntegracaoAPI, integracao
+
+    config = integracao(IntegracaoAPI.Servico.DJEN)
+    if config and config.endereco:
+        try:
+            token = config.chave()
+        except Exception:  # noqa: BLE001 - chave ilegível: cai para o ambiente
+            token = ""
+        return config.endereco.strip(), token
+    return (getattr(settings, "DJEN_BASE_URL", "") or "").strip(), (getattr(settings, "DJEN_PROXY_TOKEN", "") or "").strip()
+
+
 def _url_base():
-    url = (getattr(settings, "DJEN_BASE_URL", "") or "").strip() or URL_OFICIAL
+    url = configuracao_proxy()[0] or URL_OFICIAL
     if not url.startswith("https://") or any(ch.isspace() for ch in url):
         raise DJENErro(
             "DJEN_BASE_URL está inválido. Use o endereço completo, começando com https:// e terminando em "
@@ -57,7 +71,7 @@ def formatar_cnj(numero):
 def _get(params, espera=time.sleep):
     url = f"{_url_base()}?{urlencode(params)}"
     headers = {"Accept": "application/json", "User-Agent": "ERP-Vity-ADV/1.0"}
-    token = (getattr(settings, "DJEN_PROXY_TOKEN", "") or "").strip()
+    token = configuracao_proxy()[1]
     if token and not token.isascii():
         raise DJENErro("DJEN_PROXY_TOKEN tem acentos ou caracteres especiais. Use só letras sem acento e números.")
     if token:

@@ -716,3 +716,49 @@ class ModeloDocumento(models.Model):
 
     def __str__(self):
         return self.nome
+
+
+class DocumentoAssinatura(models.Model):
+    """PDF enviado para assinatura (Autentique) e/ou assinado com o certificado A1 do escritório (ICP-Brasil)."""
+
+    class Status(models.TextChoices):
+        RASCUNHO = "rascunho", "Não enviado"
+        ENVIADO = "enviado", "Aguardando assinaturas"
+        PARCIAL = "parcial", "Assinado em parte"
+        ASSINADO = "assinado", "Assinado por todos"
+        RECUSADO = "recusado", "Recusado"
+        CANCELADO = "cancelado", "Cancelado"
+
+    titulo = models.CharField("Título", max_length=200)
+    conta = models.ForeignKey(
+        Conta, on_delete=models.SET_NULL, null=True, blank=True, related_name="documentos_assinatura", verbose_name="Cliente"
+    )
+    origem = models.CharField("Origem", max_length=120, blank=True)
+    nome_arquivo = models.CharField(max_length=255)
+    arquivo = models.BinaryField(editable=False)
+    arquivo_assinado = models.BinaryField(editable=False, null=True, blank=True)
+    status = models.CharField("Status", max_length=12, choices=Status.choices, default=Status.RASCUNHO)
+    id_autentique = models.CharField("ID no Autentique", max_length=80, blank=True, db_index=True)
+    signatarios = models.JSONField("Signatários", default=list, blank=True)
+    icp_titular = models.CharField("Assinado com certificado de", max_length=255, blank=True)
+    icp_em = models.DateTimeField("Assinado com certificado em", null=True, blank=True)
+    mensagem = models.CharField(max_length=500, blank=True)
+    criado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="documentos_assinatura"
+    )
+    criado_em = models.DateTimeField(auto_now_add=True)
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-criado_em", "-pk"]
+        verbose_name = "Documento para assinatura"
+        verbose_name_plural = "Documentos para assinatura"
+        permissions = [("assinar_com_certificado", "Pode assinar com o certificado A1 do escritório")]
+
+    def __str__(self):
+        return self.titulo
+
+    @property
+    def pdf_atual(self):
+        """Versão mais recente: a assinada (Autentique ou ICP), senão a original."""
+        return bytes(self.arquivo_assinado) if self.arquivo_assinado else bytes(self.arquivo)

@@ -145,6 +145,16 @@
                             <svg class="nav-icon" aria-hidden="true"><use href="#icon-spark"></use></svg> Assistente IA
                         </a>
                     {% endif %}
+                    {% if perms.juridico.view_processo %}
+                        <a class="nav-link {% if active_module == 'jurisprudencia' %}is-active{% endif %}" href="{% url 'jurisprudencia' %}">
+                            <svg class="nav-icon" aria-hidden="true"><use href="#icon-search"></use></svg> Jurisprudência
+                        </a>
+                    {% endif %}
+                    {% if perms.juridico.view_documentoassinatura %}
+                        <a class="nav-link {% if active_module == 'assinaturas' %}is-active{% endif %}" href="{% url 'assinaturas' %}">
+                            <svg class="nav-icon" aria-hidden="true"><use href="#icon-pen"></use></svg> Assinaturas
+                        </a>
+                    {% endif %}
                     {% if perms.juridico.view_advogado %}
                         <a class="nav-link {% if active_module == 'advogados' %}is-active{% endif %}" href="{% url 'record-list' module='advogados' %}">
                             <svg class="nav-icon" aria-hidden="true"><use href="#icon-gavel"></use></svg> Advogados
@@ -236,6 +246,16 @@
                             <svg class="nav-icon" aria-hidden="true"><use href="#icon-payment"></use></svg> Contas a pagar
                         </a>
                     {% endif %}
+                    {% if perms.financeiro.view_cobranca %}
+                        <a class="nav-link {% if active_module == 'cobrancas' %}is-active{% endif %}" href="{% url 'cobrancas' %}">
+                            <svg class="nav-icon" aria-hidden="true"><use href="#icon-receivable"></use></svg> Cobranças (boleto, Pix, cartão)
+                        </a>
+                    {% endif %}
+                    {% if perms.financeiro.view_taxacartao %}
+                        <a class="nav-link {% if active_module == 'taxas-cartao' %}is-active{% endif %}" href="{% url 'simulador-cartao' %}">
+                            <svg class="nav-icon" aria-hidden="true"><use href="#icon-payment"></use></svg> Taxas do cartão
+                        </a>
+                    {% endif %}
                     {% if perms.financeiro.view_comissaoparceiro %}
                         <a class="nav-link {% if active_module == 'comissoes' %}is-active{% endif %}" href="{% url 'record-list' module='comissoes' %}">
                             <svg class="nav-icon" aria-hidden="true"><use href="#icon-clients"></use></svg> Comissões de parceiros
@@ -279,6 +299,9 @@
                 <nav class="sidebar-nav" id="nav-administration" aria-label="Administração">
                     <a class="nav-link {% if active_module == 'administration' %}is-active{% endif %}" href="{% url 'admin-settings' %}">
                         <svg class="nav-icon" aria-hidden="true"><use href="#icon-settings"></use></svg> Configurações
+                    </a>
+                    <a class="nav-link {% if active_module == 'integracoes' %}is-active{% endif %}" href="{% url 'integracoes' %}">
+                        <svg class="nav-icon" aria-hidden="true"><use href="#icon-spark"></use></svg> Integrações e APIs
                     </a>
                 </nav>
             {% endif %}

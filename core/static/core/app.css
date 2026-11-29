@@ -6126,3 +6126,109 @@ body:has(.wa-composer, .wa-window-closed) .vity-window {
     margin: 6px 0 0;
     font-size: 13px;
 }
+
+/* ---------- Cobranças, assinaturas, integrações e jurisprudência ---------- */
+
+.integracoes-grid .admin-card .eyebrow {
+    margin: 0;
+}
+
+.copy-field {
+    display: inline-block;
+    max-width: 100%;
+    padding: 2px 6px;
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+    user-select: all;
+}
+
+.copy-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    min-width: 0;
+}
+
+.copy-row .form-control {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.cobranca-envio {
+    display: grid;
+    gap: 12px;
+}
+
+.pix-qrcode {
+    width: 200px;
+    height: 200px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: #fff;
+    padding: 6px;
+}
+
+.cobranca-formas {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.cobranca-forma {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    cursor: pointer;
+    font-size: 14px;
+}
+
+.cobranca-forma:has(input:checked) {
+    border-color: var(--blue);
+    background: var(--brand-soft);
+}
+
+.cobranca-resumo {
+    margin: 12px 0;
+    font-weight: 600;
+}
+
+.taxa-table td,
+.taxa-table th {
+    font-size: 13px;
+    white-space: nowrap;
+}
+
+.signatarios {
+    display: grid;
+    gap: 8px;
+}
+
+.signatario-linha {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.8fr) minmax(0, 1.4fr) minmax(0, 1fr);
+    gap: 8px;
+}
+
+@media (max-width: 860px) {
+    .signatario-linha {
+        grid-template-columns: 1fr;
+        padding-bottom: 8px;
+        border-bottom: 1px solid var(--border);
+    }
+}
+
+.juris-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.juris-links .chip {
+    text-decoration: none;
+}

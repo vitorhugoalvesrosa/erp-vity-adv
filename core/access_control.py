@@ -45,6 +45,7 @@ PERFIS = {
             "juridico.advogado": EDICAO,
             "financeiro.comissaoparceiro": TOTAL,
             "juridico.honorario": EDICAO,
+            "juridico.documentoassinatura": EDICAO,
             "crm.anexocliente": EDICAO,
         },
     },

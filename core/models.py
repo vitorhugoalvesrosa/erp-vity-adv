@@ -293,3 +293,54 @@ class ChamadoSuporte(models.Model):
 
     def __str__(self):
         return f"#{self.pk} {self.assunto}"
+
+
+class IntegracaoAPI(models.Model):
+    """Chave e opções de um serviço externo, configuradas em Administração → Integrações e APIs."""
+
+    class Servico(models.TextChoices):
+        AUTENTIQUE = "autentique", "Autentique (assinatura eletrônica)"
+        DATAJUD = "datajud", "DataJud – CNJ (andamento dos processos)"
+        DJEN = "djen", "DJEN – ponto de acesso no Brasil (busca por OAB)"
+
+    servico = models.CharField("Serviço", max_length=20, choices=Servico.choices, unique=True)
+    chave_encrypted = models.BinaryField(editable=False, default=bytes)
+    chave_hint = models.CharField(max_length=8, blank=True, editable=False)
+    endereco = models.URLField("Endereço (URL)", max_length=500, blank=True)
+    webhook_token = models.CharField(max_length=64, blank=True, editable=False)
+    ativa = models.BooleanField("Ativa", default=True)
+    ultimo_teste_em = models.DateTimeField(null=True, blank=True, editable=False)
+    ultimo_teste_ok = models.BooleanField(default=False, editable=False)
+    ultimo_teste_mensagem = models.CharField(max_length=500, blank=True, editable=False)
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Integração (API)"
+        verbose_name_plural = "Integrações (APIs)"
+
+    def __str__(self):
+        return self.get_servico_display()
+
+    @property
+    def tem_chave(self):
+        return bool(self.chave_encrypted)
+
+    def chave(self):
+        from .secure_storage import decrypt_text
+
+        return decrypt_text(self.chave_encrypted) if self.chave_encrypted else ""
+
+    def definir_chave(self, valor):
+        import secrets
+
+        from .secure_storage import encrypt_text
+
+        self.chave_encrypted = encrypt_text(valor)
+        self.chave_hint = valor[-4:]
+        if not self.webhook_token:
+            self.webhook_token = secrets.token_urlsafe(32)
+
+
+def integracao(servico):
+    """Configuração ativa de um serviço, ou None."""
+    return IntegracaoAPI.objects.filter(servico=servico, ativa=True).first()

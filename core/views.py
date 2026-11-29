@@ -26,7 +26,7 @@ from reportlab.lib.units import mm
 from reportlab.platypus import Image, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from crm.models import Conta, Proposta
-from financeiro.models import CategoriaFinanceira, ComissaoParceiro, Contrato, ContaPagar, ContaReceber, Lancamento, PedidoVenda
+from financeiro.models import CategoriaFinanceira, ComissaoParceiro, TaxaCartao, Contrato, ContaPagar, ContaReceber, Lancamento, PedidoVenda
 from juridico.models import (
     Advogado,
     Atendimento,
@@ -72,6 +72,7 @@ from .forms import (
     PropostaForm,
     PublicacaoForm,
     TarefaForm,
+    TaxaCartaoForm,
     TimesheetForm,
 )
 from .models import ArtigoAjuda, CompanyProfile
@@ -508,6 +509,20 @@ MODULES = {
         "search": ("parceiro__nome", "pedido_venda__proposta__conta__nome"),
         "select_related": ("parceiro", "pedido_venda__proposta__conta"),
     },
+    "taxas-cartao": {
+        "title": "Taxas do cartão de crédito",
+        "singular": "taxa",
+        "feminine": True,
+        "app": "financeiro",
+        "model": TaxaCartao,
+        "form": TaxaCartaoForm,
+        "columns": [
+            ("parcelas", "Parcelas", "text"),
+            ("percentual", "Taxa (%)", "text"),
+        ],
+        "search": (),
+        "select_related": (),
+    },
     "categorias-financeiras": {
         "title": "Categorias financeiras",
         "singular": "categoria",
@@ -874,6 +889,16 @@ def record_list(request, module):
                 row["object"].status == Proposta.Status.GANHA
                 and row["order_id"] is None
             )
+    if module == "recebiveis":
+        from financeiro.models import Cobranca
+
+        ultimas = {}
+        for cobranca in Cobranca.objects.filter(conta_receber_id__in=[row["object"].pk for row in rows]).exclude(
+            status__in=[Cobranca.Status.CANCELADA, Cobranca.Status.ERRO]
+        ).order_by("criado_em"):
+            ultimas[cobranca.conta_receber_id] = cobranca
+        for row in rows:
+            row["cobranca"] = ultimas.get(row["object"].pk)
     if can_generate_contract:
         existing_orders = set(
             Contrato.objects.filter(

@@ -1,0 +1,25 @@
+{% extends "core/base.html" %}
+
+{% block content %}
+    <header class="page-heading">
+        <div>
+            <p class="eyebrow">Administração</p>
+            <h1>Integrações e APIs</h1>
+            <p>Todas as conexões com serviços externos. As chaves ficam criptografadas no banco e nunca são exibidas.</p>
+        </div>
+        <a class="button button-secondary" href="{% url 'admin-settings' %}">Voltar à administração</a>
+    </header>
+
+    <section class="admin-grid integracoes-grid" aria-label="Integrações">
+        {% for card in cards %}
+            <article class="panel admin-card">
+                <span class="admin-card-icon tone-blue"><svg class="icon" aria-hidden="true"><use href="#icon-{{ card.icone }}"></use></svg></span>
+                <p class="eyebrow">{{ card.grupo }}</p>
+                <h2>{{ card.titulo }}</h2>
+                <p>{{ card.descricao }}</p>
+                <p><span class="badge badge-{{ card.status.tom }}">{{ card.status.rotulo }}</span>{% if card.status.texto %} <small class="muted">{{ card.status.texto }}</small>{% endif %}</p>
+                <div class="admin-card-links"><a class="text-link" href="{{ card.url }}">Configurar →</a></div>
+            </article>
+        {% endfor %}
+    </section>
+{% endblock %}

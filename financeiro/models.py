@@ -431,3 +431,176 @@ class Lancamento(models.Model):
     @property
     def saida(self):
         return self.valor if self.tipo == TipoLancamento.SAIDA else None
+
+
+TAXAS_CARTAO_PADRAO = (
+    (1, "3.99"), (2, "5.99"), (3, "6.99"), (4, "7.89"), (5, "8.79"),
+    (6, "9.59"), (7, "10.49"), (8, "11.49"), (9, "13.99"), (10, "14.99"),
+)
+
+
+class TaxaCartao(models.Model):
+    """Taxa do cartão de crédito por número de parcelas (a maquininha/conta desconta do valor)."""
+
+    parcelas = models.PositiveSmallIntegerField("Parcelas", unique=True)
+    percentual = models.DecimalField("Taxa (%)", max_digits=5, decimal_places=2)
+
+    class Meta:
+        ordering = ["parcelas"]
+        verbose_name = "Taxa do cartão"
+        verbose_name_plural = "Taxas do cartão de crédito"
+
+    def __str__(self):
+        return f"{self.parcelas}x — {self.percentual}%"
+
+    def clean(self):
+        if not 1 <= (self.parcelas or 0) <= 21:
+            raise ValidationError({"parcelas": "Use de 1 a 21 parcelas."})
+        if self.percentual is not None and not (0 <= self.percentual < 100):
+            raise ValidationError({"percentual": "Informe um percentual entre 0 e 99,99."})
+
+    def liquido(self, valor):
+        """Quanto o escritório recebe de uma venda de `valor` no cartão."""
+        return (Decimal(valor) * (Decimal(100) - self.percentual) / Decimal(100)).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
+
+    def valor_com_repasse(self, liquido_desejado):
+        """Valor a cobrar do cliente para o escritório receber `liquido_desejado` (taxa repassada)."""
+        from decimal import ROUND_UP
+
+        return (Decimal(liquido_desejado) * Decimal(100) / (Decimal(100) - self.percentual)).quantize(
+            Decimal("0.01"), rounding=ROUND_UP
+        )
+
+
+class ConfiguracaoCobranca(models.Model):
+    """Conta no banco/plataforma de cobrança (boleto, Pix e cartão com baixa automática)."""
+
+    class Provedor(models.TextChoices):
+        ASAAS = "asaas", "Asaas (boleto, Pix e cartão)"
+
+    class Ambiente(models.TextChoices):
+        SANDBOX = "sandbox", "Testes (sandbox)"
+        PRODUCAO = "producao", "Produção"
+
+    provedor = models.CharField("Banco / plataforma", max_length=20, choices=Provedor.choices, default=Provedor.ASAAS)
+    ambiente = models.CharField("Ambiente", max_length=10, choices=Ambiente.choices, default=Ambiente.SANDBOX)
+    api_key_encrypted = models.BinaryField(editable=False, default=bytes)
+    api_key_hint = models.CharField(max_length=8, blank=True, editable=False)
+    webhook_token = models.CharField(max_length=64, editable=False, default="")
+    ativa = models.BooleanField("Integração ativa", default=True)
+    multa_percentual = models.DecimalField(
+        "Multa por atraso (%)", max_digits=5, decimal_places=2, default=Decimal("2.00"),
+        help_text="Máximo legal de 2%.",
+    )
+    juros_mensal = models.DecimalField(
+        "Juros ao mês (%)", max_digits=5, decimal_places=2, default=Decimal("1.00"), help_text="Máximo legal de 1% ao mês."
+    )
+    dias_vencimento_padrao = models.PositiveSmallIntegerField(
+        "Prazo padrão (dias)", default=3, help_text="Usado quando a parcela já venceu ao gerar a cobrança."
+    )
+    ultimo_teste_em = models.DateTimeField(null=True, blank=True, editable=False)
+    ultimo_teste_ok = models.BooleanField(default=False, editable=False)
+    ultimo_teste_mensagem = models.CharField(max_length=500, blank=True, editable=False)
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Configuração de cobrança"
+        verbose_name_plural = "Configuração de cobrança"
+
+    def __str__(self):
+        return f"{self.get_provedor_display()} — {self.get_ambiente_display()}"
+
+    @property
+    def tem_chave(self):
+        return bool(self.api_key_encrypted)
+
+    def clean(self):
+        if self.multa_percentual is not None and not (0 <= self.multa_percentual <= 2):
+            raise ValidationError({"multa_percentual": "A multa deve ficar entre 0 e 2%."})
+        if self.juros_mensal is not None and not (0 <= self.juros_mensal <= 1):
+            raise ValidationError({"juros_mensal": "Os juros devem ficar entre 0 e 1% ao mês."})
+
+
+class Cobranca(models.Model):
+    """Cobrança emitida no banco para uma parcela de Contas a receber."""
+
+    class Forma(models.TextChoices):
+        BOLETO = "boleto", "Boleto"
+        PIX = "pix", "Pix"
+        CARTAO = "cartao", "Cartão de crédito"
+        LIVRE = "livre", "Cliente escolhe (boleto, Pix ou cartão)"
+
+    class Status(models.TextChoices):
+        PENDENTE = "pendente", "Aguardando pagamento"
+        PAGA = "paga", "Paga"
+        VENCIDA = "vencida", "Vencida"
+        CANCELADA = "cancelada", "Cancelada"
+        ESTORNADA = "estornada", "Estornada"
+        ERRO = "erro", "Erro"
+
+    conta_receber = models.ForeignKey(
+        ContaReceber, on_delete=models.CASCADE, related_name="cobrancas", verbose_name="Parcela"
+    )
+    provedor = models.CharField(max_length=20, default=ConfiguracaoCobranca.Provedor.ASAAS)
+    forma = models.CharField("Forma de pagamento", max_length=10, choices=Forma.choices, default=Forma.LIVRE)
+    parcelas_cartao = models.PositiveSmallIntegerField("Parcelas no cartão", default=1)
+    valor = models.DecimalField("Valor cobrado", max_digits=12, decimal_places=2)
+    taxa_repassada = models.BooleanField("Taxa do cartão repassada ao cliente", default=False)
+    taxa_percentual = models.DecimalField("Taxa do cartão (%)", max_digits=5, decimal_places=2, null=True, blank=True)
+    vencimento = models.DateField("Vencimento")
+    status = models.CharField("Status", max_length=12, choices=Status.choices, default=Status.PENDENTE)
+    id_externo = models.CharField("ID no banco", max_length=60, blank=True, db_index=True)
+    link_pagamento = models.URLField("Link de pagamento", max_length=500, blank=True)
+    link_boleto = models.URLField("PDF do boleto", max_length=500, blank=True)
+    linha_digitavel = models.CharField("Linha digitável", max_length=120, blank=True)
+    pix_copia_cola = models.TextField("Pix copia e cola", blank=True)
+    pix_qrcode = models.TextField("QR Code Pix (base64)", blank=True)
+    valor_pago = models.DecimalField("Valor pago", max_digits=12, decimal_places=2, null=True, blank=True)
+    valor_liquido = models.DecimalField("Valor líquido recebido", max_digits=12, decimal_places=2, null=True, blank=True)
+    pago_em = models.DateField("Pago em", null=True, blank=True)
+    pagamento = models.ForeignKey(
+        Pagamento, on_delete=models.SET_NULL, null=True, blank=True, related_name="cobrancas", editable=False,
+        verbose_name="Pagamento registrado",
+    )
+    mensagem = models.CharField("Última mensagem do banco", max_length=500, blank=True)
+    criado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="cobrancas_criadas"
+    )
+    criado_em = models.DateTimeField(auto_now_add=True)
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-criado_em", "-pk"]
+        verbose_name = "Cobrança"
+        verbose_name_plural = "Cobranças"
+
+    def __str__(self):
+        return f"Cobrança #{self.pk} — {self.conta_receber.conta.nome} — R$ {self.valor}"
+
+    @property
+    def cliente(self):
+        return self.conta_receber.conta
+
+    @property
+    def referencia(self):
+        return f"erp-cr-{self.conta_receber_id}-cob-{self.pk}"
+
+    @property
+    def em_aberto(self):
+        return self.status in (self.Status.PENDENTE, self.Status.VENCIDA)
+
+
+class ClienteCobranca(models.Model):
+    """Cadastro do cliente na plataforma de cobrança (evita duplicar o cliente lá)."""
+
+    conta = models.ForeignKey(Conta, on_delete=models.CASCADE, related_name="cadastros_cobranca")
+    provedor = models.CharField(max_length=20)
+    ambiente = models.CharField(max_length=10)
+    id_externo = models.CharField(max_length=60)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["conta", "provedor", "ambiente"], name="cliente_cobranca_unico"),
+        ]

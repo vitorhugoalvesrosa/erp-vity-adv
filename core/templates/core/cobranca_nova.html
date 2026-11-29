@@ -1,0 +1,101 @@
+{% extends "core/base.html" %}
+
+{% block content %}
+    <header class="page-heading">
+        <div>
+            <p class="eyebrow">Financeiro · Contas a receber</p>
+            <h1>Gerar cobrança</h1>
+            <p>{{ parcela.conta.nome }} · parcela de <strong>R$ {{ parcela.valor_parcela|floatformat:"2g" }}</strong> com vencimento em {{ parcela.data_vencimento|date:"d/m/Y" }}.</p>
+        </div>
+        <a class="button button-secondary" href="{% url 'record-list' module='recebiveis' %}">Voltar</a>
+    </header>
+
+    {% if not configurada %}
+        <div class="notice notice-warning list-notice" role="note">
+            <p><strong>A integração bancária não está configurada.</strong> {% if user.is_superuser %}Conecte a conta em <a class="text-link" href="{% url 'banco-configuracao' %}">Administração → Integrações → Banco e cobranças</a>.{% else %}Peça ao administrador para conectar a conta.{% endif %}</p>
+        </div>
+    {% elif config.ambiente == "sandbox" %}
+        <div class="notice notice-info list-notice" role="note"><p>Ambiente de <strong>testes</strong>: as cobranças não valem dinheiro de verdade.</p></div>
+    {% endif %}
+
+    <div class="ai-settings-layout">
+        <section class="panel record-form-panel">
+            <form method="post" novalidate data-cobranca-form>
+                {% csrf_token %}
+                {% if form.non_field_errors %}<div class="form-error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+                <h2 class="form-section-title">{{ form.forma.label }}</h2>
+                <div class="cobranca-formas">
+                    {% for radio in form.forma %}<label class="cobranca-forma">{{ radio.tag }} <span>{{ radio.choice_label }}</span></label>{% endfor %}
+                </div>
+                <div class="form-grid" data-cartao>
+                    <div class="form-field">
+                        <label for="{{ form.parcelas.id_for_label }}">{{ form.parcelas.label }}</label>
+                        {{ form.parcelas }}
+                    </div>
+                    <div class="form-field">
+                        <label class="form-checkbox-row" for="{{ form.repassar_taxa.id_for_label }}">{{ form.repassar_taxa }} {{ form.repassar_taxa.label }}</label>
+                        <span class="helptext">{{ form.repassar_taxa.help_text }}</span>
+                    </div>
+                </div>
+                <p class="cobranca-resumo" data-resumo aria-live="polite"></p>
+                <div class="form-actions">
+                    <a class="button button-secondary" href="{% url 'record-list' module='recebiveis' %}">Cancelar</a>
+                    <button class="button" type="submit"{% if not configurada %} disabled{% endif %}>Gerar cobrança no banco</button>
+                </div>
+            </form>
+        </section>
+        <aside class="ai-help">
+            <section class="panel ai-help-card">
+                <h2>Cartão: quanto você recebe</h2>
+                <div class="table-wrap">
+                    <table class="data-table taxa-table">
+                        <thead><tr><th>Parcelas</th><th>Taxa</th><th>Você recebe</th><th>Com repasse</th></tr></thead>
+                        <tbody>
+                            {% for linha in simulacao %}
+                                <tr data-parcelas="{{ linha.parcelas }}" data-recebe="{{ linha.recebe|floatformat:'2g' }}" data-repasse="{{ linha.com_repasse|floatformat:'2g' }}" data-parcela-repasse="{{ linha.parcela_com_repasse|floatformat:'2g' }}" data-parcela="{{ linha.parcela|floatformat:'2g' }}">
+                                    <td class="num">{{ linha.parcelas }}x de R$ {{ linha.parcela|floatformat:"2g" }}</td>
+                                    <td class="num">{{ linha.percentual|floatformat:2 }}%</td>
+                                    <td class="num">R$ {{ linha.recebe|floatformat:"2g" }}</td>
+                                    <td class="num">R$ {{ linha.com_repasse|floatformat:"2g" }}</td>
+                                </tr>
+                            {% empty %}
+                                <tr><td colspan="4" class="muted">Nenhuma taxa cadastrada.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <p class="helptext">“Com repasse” é o total cobrado do cliente para você receber a parcela cheia. A simulação usa a tabela de Financeiro → Taxas do cartão; o valor que o banco realmente descontar é lançado sozinho em Contas a pagar no recebimento.</p>
+            </section>
+        </aside>
+    </div>
+
+    <script>
+        (() => {
+            const form = document.querySelector("[data-cobranca-form]");
+            if (!form) return;
+            const cartao = form.querySelector("[data-cartao]");
+            const resumo = form.querySelector("[data-resumo]");
+            const parcelas = form.querySelector("[name=parcelas]");
+            const repassar = form.querySelector("[name=repassar_taxa]");
+            const valor = "{{ parcela.valor_parcela|floatformat:'2g' }}";
+            const atualizar = () => {
+                const forma = form.querySelector("[name=forma]:checked")?.value;
+                const eCartao = forma === "cartao";
+                cartao.hidden = !eCartao;
+                if (!eCartao) {
+                    resumo.textContent = forma === "livre"
+                        ? `O cliente escolhe boleto, Pix ou cartão à vista. Valor: R$ ${valor}.`
+                        : `Valor: R$ ${valor}. Multa e juros por atraso conforme a configuração do banco.`;
+                    return;
+                }
+                const linha = document.querySelector(`tr[data-parcelas="${parcelas.value}"]`);
+                if (!linha) { resumo.textContent = ""; return; }
+                resumo.textContent = repassar.checked
+                    ? `Cliente paga R$ ${linha.dataset.repasse} (${parcelas.value}x de R$ ${linha.dataset.parcelaRepasse}); você recebe R$ ${valor}.`
+                    : `Cliente paga R$ ${valor} (${parcelas.value}x de R$ ${linha.dataset.parcela}); você recebe R$ ${linha.dataset.recebe}.`;
+            };
+            form.addEventListener("change", atualizar);
+            atualizar();
+        })();
+    </script>
+{% endblock %}

@@ -251,6 +251,29 @@ def kanban_layout_padrao(request):
     return redirect("record-list", module="colunas-kanban")
 
 
+@login_required
+@require_POST
+def processo_datajud(request, pk):
+    from juridico.datajud import DataJudErro, sincronizar_processo
+
+    _require(request, "juridico.change_processo")
+    processo = get_object_or_404(Processo, pk=pk)
+    try:
+        resumo = sincronizar_processo(processo)
+    except DataJudErro as exc:
+        messages.error(request, str(exc))
+    else:
+        if not resumo["encontrado"]:
+            messages.info(request, f"O processo não foi encontrado no DataJud ({resumo['tribunal']}). Processos em segredo de justiça não aparecem.")
+        else:
+            messages.success(
+                request,
+                f"DataJud ({resumo['tribunal']}): {resumo['novas']} movimentação(ões) nova(s)"
+                + (f" · {resumo['classe']}" if resumo.get("classe") else "") + ".",
+            )
+    return redirect("processo-ai", pk=processo.pk)
+
+
 # --- Atendimentos ----------------------------------------------------------------------
 
 

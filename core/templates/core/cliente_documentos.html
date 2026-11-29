@@ -60,6 +60,7 @@
                         <div class="doc-actions">
                             <a class="button button-secondary" href="{% url 'cliente-documento-gerar' pk=conta.pk modelo_pk=modelo.pk formato='pdf' %}" target="_blank" rel="noopener" data-doc-link>PDF</a>
                             <a class="button button-secondary" href="{% url 'cliente-documento-gerar' pk=conta.pk modelo_pk=modelo.pk formato='docx' %}" data-doc-link>Word</a>
+                            {% if perms.juridico.add_documentoassinatura %}<a class="button button-secondary" href="{% url 'assinatura-nova' %}?conta={{ conta.pk }}&modelo={{ modelo.pk }}" title="Gerar o PDF e enviar para assinatura">Assinar</a>{% endif %}
                         </div>
                     </li>
                 {% empty %}
@@ -111,6 +112,7 @@
                         <div class="doc-actions">
                             <a class="button button-secondary" href="{% url 'cliente-anexo-baixar' pk=conta.pk anexo_pk=anexo.pk %}?ver=1" target="_blank" rel="noopener">Abrir</a>
                             <a class="button button-secondary" href="{% url 'cliente-anexo-baixar' pk=conta.pk anexo_pk=anexo.pk %}">Baixar</a>
+                            {% if anexo.content_type == "application/pdf" and perms.juridico.add_documentoassinatura %}<a class="button button-secondary" href="{% url 'assinatura-nova' %}?anexo={{ anexo.pk }}">Assinar</a>{% endif %}
                             {% if can_delete_anexo %}
                                 <form method="post" action="{% url 'cliente-anexo-excluir' pk=conta.pk anexo_pk=anexo.pk %}" onsubmit="return confirm('Excluir este anexo?');">{% csrf_token %}<button class="link-button text-danger" type="submit">Excluir</button></form>
                             {% endif %}

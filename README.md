@@ -198,6 +198,37 @@ A **vity.IA**, chatbot no canto inferior direito de todas as telas, responde as 
 - **Atendimentos**: registro de conversas com o cliente; "Converter em processo" abre o cadastro preenchido e vincula o atendimento.
 - **Publicações**: tratar, descartar ou reabrir, com indicadores de não tratadas, urgentes, tratadas e descartadas no dia.
 
+## Integrações e APIs
+
+Todas as conexões externas ficam em **Administração → Integrações e APIs** (`/administracao/integracoes/`), só para superusuários, com situação, passo a passo e "Testar conexão". As chaves são criptografadas com `CONFIG_ENCRYPTION_KEY` e nunca são exibidas.
+
+| Integração | Para quê | Onde no código |
+| --- | --- | --- |
+| Banco e cobranças (Asaas) | boleto, Pix e cartão com baixa automática | `financeiro/cobranca.py`, `core/cobrancas_views.py` |
+| Autentique | o cliente assina PDFs pelo link, e-mail ou WhatsApp | `juridico/autentique.py`, `core/assinaturas_views.py` |
+| Certificado A1 (ICP-Brasil) | o escritório assina PDFs (PAdES, conferível em validar.iti.gov.br) | `juridico/assinatura_icp.py` |
+| DataJud (CNJ) | andamento de processos de qualquer tribunal, pelo número CNJ | `juridico/datajud.py` |
+| DJEN | busca de processos por OAB | `juridico/djen.py` |
+| WhatsApp, e-mail e IA | já existentes; agora também listados aqui | — |
+
+### Cobrança bancária (Asaas)
+
+- Em Contas a receber, "Gerar cobrança" na parcela: boleto, Pix, cartão (1x a 10x) ou o cliente escolhe. Multa e juros vêm da configuração (máximos legais de 2% e 1% ao mês).
+- O webhook `/app/cobrancas/webhook/` (header `asaas-access-token`) marca a parcela como paga, registra o pagamento, lança a tarifa do banco em Contas a pagar e dispara as comissões; estorno desfaz. `python manage.py sincronizar_cobrancas` consulta as cobranças em aberto, caso algum aviso se perca.
+- Comece no ambiente de testes (sandbox) e troque para produção quando validar.
+
+### Taxas do cartão
+
+Tabela em Financeiro → Taxas do cartão (padrão: 1x 3,99%, 2x 5,99%, 3x 6,99%, 4x 7,89%, 5x 8,79%, 6x 9,59%, 7x 10,49%, 8x 11,49%, 9x 13,99%, 10x 14,99%). O simulador mostra quanto o escritório recebe e quanto cobrar para repassar a taxa; a cobrança no cartão usa a mesma tabela.
+
+### DataJud e DJEN fora do Brasil
+
+As APIs do CNJ não respondem a servidores de fora do país (o Render fica nos EUA). O ponto de acesso em `deploy/djen-proxy` (Vercel, região São Paulo) atende o DJEN (`/api/comunicacao`) e o DataJud (`/api/datajud`). `python manage.py sincronizar_datajud` atualiza os processos ativos.
+
+### Jurisprudência
+
+Jurídico → Jurisprudência monta a pesquisa nos sites oficiais de todos os tribunais (STF, STJ, TST, TSE, STM, 27 TJs, 6 TRFs, 24 TRTs) e no JusBrasil. Não há API pública única de jurisprudência.
+
 ## Roadmap (referência SisJud e Astrea)
 
 Entregue: conexão de IA, análise de publicações, resumo de processos, assistente jurídico, peças com IA, audiências, "Resumo do dia", kanban, timesheet, honorários, despesas, atendimentos e triagem de publicações.

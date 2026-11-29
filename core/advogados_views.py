@@ -4,7 +4,6 @@ import logging
 
 from urllib.parse import urlencode
 
-from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
@@ -12,7 +11,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from juridico.djen import DJENErro, sincronizar_advogado
+from juridico.djen import DJENErro, configuracao_proxy, sincronizar_advogado
 from juridico.models import Advogado, ProcessoEncontrado
 
 logger = logging.getLogger(__name__)
@@ -66,7 +65,7 @@ def advogado_detalhe(request, pk):
             "novos": novos,
             "ignorados": ignorados,
             "periodos": PERIODOS,
-            "proxy_configurado": bool(settings.DJEN_BASE_URL),
+            "proxy_configurado": bool(configuracao_proxy()[0]),
             "can_search": request.user.has_perm("juridico.change_advogado"),
             "can_add_processo": request.user.has_perm("juridico.add_processo"),
         },
