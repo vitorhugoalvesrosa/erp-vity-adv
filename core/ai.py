@@ -93,6 +93,7 @@ def feature_enabled(feature):
         AIUsageLog.Feature.ASSISTANT: config.enable_assistant,
         AIUsageLog.Feature.DRAFT: config.enable_drafts,
         AIUsageLog.Feature.WHATSAPP: config.enable_whatsapp,
+        AIUsageLog.Feature.SUPPORT: config.enable_support,
     }
     return flags.get(feature, True)
 

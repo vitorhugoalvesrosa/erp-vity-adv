@@ -1,0 +1,114 @@
+<aside class="help-drawer" id="help-drawer" aria-labelledby="help-title" hidden data-ask-url="{% url 'ajuda-perguntar' %}" data-clear-url="{% url 'ajuda-limpar' %}">
+    <header class="help-head">
+        <div>
+            <h2 id="help-title">Ajuda</h2>
+            <p>Pergunte como fazer algo no sistema.</p>
+        </div>
+        <button class="icon-button" type="button" data-help-close aria-label="Fechar ajuda">×</button>
+    </header>
+    <div class="help-log" id="help-log" aria-live="polite">
+        <div class="help-welcome" data-help-welcome>
+            <p>Olá! Posso explicar onde fica cada tela e como usar os recursos.</p>
+            <div class="help-suggestions">
+                <button class="chip" type="button" data-help-suggestion>Como cadastro um cliente?</button>
+                <button class="chip" type="button" data-help-suggestion>Como gero a procuração?</button>
+                <button class="chip" type="button" data-help-suggestion>Como registro o pagamento de uma conta?</button>
+                <button class="chip" type="button" data-help-suggestion>Esqueci minha senha</button>
+            </div>
+        </div>
+    </div>
+    <form class="help-form" data-help-form>
+        {% csrf_token %}
+        <div class="help-error message error" role="alert" data-help-error hidden></div>
+        <div class="help-input">
+            <textarea class="form-control" name="pergunta" rows="2" maxlength="1000" placeholder="Ex.: como marco uma publicação como tratada?" aria-label="Sua dúvida" required></textarea>
+            <button class="button" type="submit">Perguntar</button>
+        </div>
+        <div class="help-foot">
+            <a class="text-link" href="{% url 'ajuda' %}">Ver todos os artigos</a>
+            <button class="text-link row-action-button" type="button" data-help-clear>Nova conversa</button>
+        </div>
+    </form>
+</aside>
+<script>
+    (() => {
+        const drawer = document.getElementById("help-drawer");
+        if (!drawer) return;
+        const log = document.getElementById("help-log");
+        const form = drawer.querySelector("[data-help-form]");
+        const field = form.querySelector("textarea");
+        const button = form.querySelector("button[type=submit]");
+        const errorBox = form.querySelector("[data-help-error]");
+        const csrf = form.querySelector("input[name=csrfmiddlewaretoken]").value;
+        const openers = document.querySelectorAll("[data-help-open]");
+        const page = () => (document.querySelector(".topbar-title strong")?.textContent || document.title).trim();
+        const escapeHtml = (text) => text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+        const setOpen = (open) => {
+            drawer.hidden = !open;
+            openers.forEach((b) => b.setAttribute("aria-expanded", open ? "true" : "false"));
+            if (open) field.focus();
+        };
+        openers.forEach((b) => b.addEventListener("click", () => setOpen(drawer.hidden)));
+        drawer.querySelector("[data-help-close]").addEventListener("click", () => setOpen(false));
+        document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !drawer.hidden) setOpen(false); });
+
+        const add = (html, kind) => {
+            log.querySelector("[data-help-welcome]")?.remove();
+            const item = document.createElement("div");
+            item.className = `help-msg help-msg-${kind}`;
+            item.innerHTML = html;
+            log.appendChild(item);
+            log.scrollTop = log.scrollHeight;
+            return item;
+        };
+        const ask = async (text) => {
+            add(`<p>${escapeHtml(text)}</p>`, "user");
+            const waiting = add('<p class="help-typing">Procurando a resposta…</p>', "bot");
+            button.disabled = true;
+            errorBox.hidden = true;
+            try {
+                const body = new URLSearchParams({ pergunta: text, pagina: page() });
+                const response = await fetch(drawer.dataset.askUrl, {
+                    method: "POST",
+                    headers: { "X-CSRFToken": csrf, "X-Requested-With": "fetch" },
+                    body,
+                });
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.erro || "Não foi possível responder agora.");
+                let html = `<div class="help-answer">${data.resposta_html}</div>`;
+                if (data.artigos.length) {
+                    const link = (a) => (a.url ? `<a class="text-link" href="${encodeURI(a.url)}">Abrir a tela →</a>` : "");
+                    html += '<div class="help-articles">' + data.artigos.map((a, i) => data.origem === "artigos"
+                        // Sem IA, o artigo mais relevante vem aberto e os outros recolhidos.
+                        ? `<details class="help-article"${i === 0 ? " open" : ""}><summary>${escapeHtml(a.titulo)}</summary><p>${escapeHtml(a.texto)}</p>${link(a)}</details>`
+                        : `<div class="help-article"><strong>${escapeHtml(a.titulo)}</strong>${link(a)}</div>`
+                    ).join("") + "</div>";
+                }
+                waiting.innerHTML = html;
+            } catch (error) {
+                waiting.remove();
+                errorBox.textContent = error.message;
+                errorBox.hidden = false;
+            } finally {
+                button.disabled = false;
+                log.scrollTop = log.scrollHeight;
+            }
+        };
+        form.addEventListener("submit", (event) => {
+            event.preventDefault();
+            const text = field.value.trim();
+            if (!text) return;
+            field.value = "";
+            ask(text);
+        });
+        field.addEventListener("keydown", (event) => {
+            if (event.key === "Enter" && !event.shiftKey && !event.isComposing) { event.preventDefault(); form.requestSubmit(); }
+        });
+        drawer.querySelectorAll("[data-help-suggestion]").forEach((chip) => chip.addEventListener("click", () => ask(chip.textContent)));
+        drawer.querySelector("[data-help-clear]").addEventListener("click", async () => {
+            await fetch(drawer.dataset.clearUrl, { method: "POST", headers: { "X-CSRFToken": csrf } }).catch(() => {});
+            log.innerHTML = '<div class="help-welcome" data-help-welcome><p>Conversa reiniciada. Qual é a sua dúvida?</p></div>';
+            field.focus();
+        });
+    })();
+</script>

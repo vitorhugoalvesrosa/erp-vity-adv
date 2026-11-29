@@ -5367,3 +5367,253 @@ body[data-heading-font="cinzel"] .intro-brand small {
         padding: 22px;
     }
 }
+
+/* ---------- Ajuda (suporte do sistema) ---------- */
+
+.help-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 34px;
+    padding: 0 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text-2);
+    background: var(--surface);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.help-toggle:hover,
+.help-toggle[aria-expanded="true"] {
+    border-color: var(--brand);
+    color: var(--brand-text);
+}
+
+.help-toggle .icon {
+    width: 16px;
+    height: 16px;
+}
+
+.help-drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 60;
+    display: flex;
+    width: min(420px, 100vw);
+    flex-direction: column;
+    border-left: 1px solid var(--border);
+    background: var(--surface);
+    box-shadow: var(--shadow-lg);
+}
+
+.help-drawer[hidden] {
+    display: none;
+}
+
+.help-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 18px 18px 14px;
+    border-bottom: 1px solid var(--border);
+}
+
+.help-head h2 {
+    margin: 0;
+    font-size: 18px;
+}
+
+.help-head p {
+    margin: 2px 0 0;
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.help-head .icon-button {
+    font-size: 22px;
+    line-height: 1;
+}
+
+.help-log {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    flex-direction: column;
+    gap: 12px;
+    padding: 18px;
+    overflow-y: auto;
+    background: var(--surface-2);
+}
+
+.help-welcome {
+    display: grid;
+    gap: 12px;
+    color: var(--text-2);
+    font-size: 14px;
+}
+
+.help-welcome p {
+    margin: 0;
+}
+
+.help-suggestions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.help-suggestions .chip {
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+}
+
+.help-msg {
+    max-width: 92%;
+    padding: 10px 12px;
+    border-radius: 12px;
+    font-size: 14px;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+}
+
+.help-msg p {
+    margin: 0;
+}
+
+.help-msg-user {
+    align-self: flex-end;
+    color: #fff;
+    background: var(--brand);
+    border-bottom-right-radius: 4px;
+}
+
+.help-msg-bot {
+    align-self: flex-start;
+    border: 1px solid var(--border);
+    color: var(--text);
+    background: var(--surface);
+    border-bottom-left-radius: 4px;
+}
+
+.help-answer > * + * {
+    margin-top: 6px;
+}
+
+.help-answer ul,
+.help-answer ol {
+    margin: 4px 0;
+    padding-left: 20px;
+}
+
+.help-typing {
+    color: var(--muted);
+    font-style: italic;
+}
+
+.help-articles {
+    display: grid;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.help-article {
+    display: grid;
+    gap: 4px;
+    padding: 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface-2);
+}
+
+.help-article p {
+    color: var(--text-2);
+    font-size: 13px;
+}
+
+.help-form {
+    display: grid;
+    gap: 8px;
+    padding: 14px 18px 18px;
+    border-top: 1px solid var(--border);
+}
+
+.help-error[hidden] {
+    display: none;
+}
+
+.help-input {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+}
+
+.help-drawer .help-input textarea {
+    height: 64px;
+    min-height: 44px;
+    resize: none;
+}
+
+.help-article summary {
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.help-article[open] summary {
+    margin-bottom: 4px;
+}
+
+.help-foot {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 13px;
+}
+
+.help-note {
+    margin-bottom: 16px;
+}
+
+.help-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 14px;
+}
+
+.help-card {
+    display: grid;
+    align-content: start;
+    gap: 8px;
+    padding: 18px 20px;
+    scroll-margin-top: 80px;
+}
+
+.help-card h2 {
+    margin: 0;
+    font-size: 16px;
+}
+
+.help-card p {
+    margin: 0;
+    color: var(--text-2);
+    font-size: 14px;
+    line-height: 1.6;
+}
+
+@media (max-width: 640px) {
+    .help-toggle span {
+        display: none;
+    }
+
+    .help-toggle {
+        width: 34px;
+        justify-content: center;
+        padding: 0;
+    }
+}

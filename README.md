@@ -160,9 +160,19 @@ Recursos (cada um pode ser ligado ou desligado na mesma tela):
 - **Publicações**: resumo em linguagem simples, classificação do ato, urgência, providência e prazo sugeridos; cria a tarefa sugerida com um clique. API: `POST /api/juridico/publicacoes/{id}/analisar-ia/`.
 - **Resumo do processo**: na ficha do processo (`/app/processos/{id}/ia/`), a partir de movimentações, prazos, tarefas, audiências e publicações.
 - **Assistente jurídico** (`/assistente/`): conversa com contexto opcional de um processo.
+- **Suporte do sistema**: o botão Ajuda responde dúvidas de uso (ver "Ajuda").
 - **Atendimento inicial no WhatsApp**: bot que conversa com os leads e passa para a equipe (ver "Atendimento WhatsApp").
 
 O **limite mensal de tokens** pausa a IA quando atingido. O ERP registra apenas o consumo (recurso, usuário, modelo e tokens), nunca o conteúdo enviado. Prazos sugeridos pela IA são estimativas: confira sempre a contagem em dias úteis.
+
+## Ajuda (suporte do sistema)
+
+O botão **Ajuda**, no topo de todas as telas, abre um painel onde a equipe pergunta como usar o sistema. As respostas vêm da base de artigos em `core/support.py` (um artigo por tela ou recurso, com o link para abri-la) e a central com todos os artigos fica em `/ajuda/`.
+
+- Com a IA conectada e o recurso **Suporte do sistema** ligado em Administração → Inteligência artificial, o assistente responde com as palavras do usuário, usando somente os artigos. Ele recebe a pergunta, a tela atual e o perfil do usuário, nunca dados de clientes ou processos.
+- Sem IA, a busca por palavras (sem diferenciar acentos) devolve os artigos mais próximos.
+- Cada usuário vê só os artigos das telas a que tem acesso. O limite é de 30 perguntas a cada 10 minutos por usuário.
+- Ao criar ou mudar uma tela, atualize o artigo correspondente em `core/support.py`. Um teste confere se todos os links dos artigos existem.
 
 ## Peças, kanban, timesheet e atendimentos
 

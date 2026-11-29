@@ -1,6 +1,16 @@
 from django.urls import path
 
-from . import advogados_views, ai_views, controle_financeiro_views, documentos_views, financeiro_views, juridico_views, settings_views, views
+from . import (
+    advogados_views,
+    ai_views,
+    controle_financeiro_views,
+    documentos_views,
+    financeiro_views,
+    juridico_views,
+    settings_views,
+    support_views,
+    views,
+)
 
 urlpatterns = [
     path("", views.home, name="home"),
@@ -18,6 +28,9 @@ urlpatterns = [
     path("administracao/ia/", ai_views.ai_settings, name="ai-settings"),
     path("administracao/ia/desconectar/", ai_views.ai_settings_remove, name="ai-settings-remove"),
     path("assistente/", ai_views.assistant, name="ai-assistant"),
+    path("ajuda/", support_views.central, name="ajuda"),
+    path("ajuda/perguntar/", support_views.perguntar, name="ajuda-perguntar"),
+    path("ajuda/limpar/", support_views.limpar, name="ajuda-limpar"),
     path("app/publicacoes/<int:pk>/ia/", ai_views.publicacao_ai, name="publicacao-ai"),
     path("pecas/", juridico_views.pecas, name="pecas"),
     path("pecas/nova/", juridico_views.peca_nova, name="peca-nova"),
