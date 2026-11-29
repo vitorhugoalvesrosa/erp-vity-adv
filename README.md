@@ -209,7 +209,7 @@ Cada escritório tem um schema próprio no Postgres (com [django-tenants](https:
 | --- | --- |
 | `ERP_ESCRITORIO_INICIAL_SCHEMA` | Schema do escritório inicial (padrão `principal`) |
 | `ERP_ESCRITORIO_INICIAL_NOME` | Nome do escritório inicial no cadastro |
-| `ERP_ESCRITORIO_INICIAL_DOMINIOS` | Domínios do escritório inicial, separados por vírgula (padrão: o domínio do Render ou `localhost`) |
+| `ERP_ESCRITORIO_INICIAL_DOMINIOS` | Domínios próprios do escritório inicial, separados por vírgula, somados ao domínio do Render (sem nenhum dos dois: `localhost`). Quem já acessa por um domínio próprio precisa configurá-la antes do primeiro deploy, senão esse endereço responde 404 |
 | `ERP_DOMINIO_BASE` | Domínio cujos subdomínios são aceitos |
 | `ERP_DOMINIO_PUBLICO` | Domínio do painel de escritórios |
 

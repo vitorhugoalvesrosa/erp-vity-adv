@@ -65,8 +65,13 @@ class Command(BaseCommand):
             escritorio.save()
             self.stdout.write(self.style.SUCCESS(f'Escritório inicial "{nome}" cadastrado.'))
 
-        padrao = os.getenv("RENDER_EXTERNAL_HOSTNAME", "") or "localhost,127.0.0.1"
-        dominios = _lista_do_ambiente("ERP_ESCRITORIO_INICIAL_DOMINIOS", padrao)
+        # O domínio do Render vale sempre; ERP_ESCRITORIO_INICIAL_DOMINIOS acrescenta os
+        # domínios próprios (ex.: erp.seuescritorio.com.br) em vez de substituí-lo.
+        dominios = _lista_do_ambiente("RENDER_EXTERNAL_HOSTNAME") + _lista_do_ambiente(
+            "ERP_ESCRITORIO_INICIAL_DOMINIOS"
+        )
+        if not dominios:
+            dominios = ["localhost", "127.0.0.1"]
         for conflito in adicionar_dominios(escritorio, dominios):
             self.stderr.write(f"O domínio {conflito} já pertence a outro escritório; mantido como está.")
         return escritorio

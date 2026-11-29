@@ -1,9 +1,18 @@
+from django.db import connection
+from django_tenants.utils import get_public_schema_name
+
 from .models import CompanyProfile
 
 
+def no_schema_publico():
+    """O schema público (painel de escritórios) não tem as tabelas do ERP."""
+    return getattr(connection, "schema_name", None) == get_public_schema_name()
+
+
 def company_profile(request):
-    profile = CompanyProfile.objects.defer("logo_data").first()
+    profile = None if no_schema_publico() else CompanyProfile.objects.defer("logo_data").first()
     return {
+        "painel_publico": no_schema_publico(),
         "company_profile": profile,
         "sidebar_color": profile.sidebar_color if profile else "#0D3B45",
         "company_display_name": (

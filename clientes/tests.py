@@ -123,3 +123,65 @@ class ConfiguracaoTests(TestCase):
         )
         direta = "postgresql://u:s@ep-abc-123.sa-east-1.aws.neon.tech/db"
         self.assertEqual(_sem_pooler_do_neon(direta), direta)
+
+
+class PainelPublicoTests(TestCase):
+    def test_contexto_nao_consulta_tabelas_do_erp_no_schema_publico(self):
+        from django.test import RequestFactory
+
+        from core.context_processors import company_profile
+        from crm.context_processors import whatsapp
+
+        request = RequestFactory().get("/painel/")
+        request.user = get_user_model()(is_superuser=True, is_active=True)
+        inicial = connection.tenant
+        connection.set_schema_to_public()
+        try:
+            contexto = company_profile(request)
+            self.assertIsNone(contexto["company_profile"])
+            self.assertTrue(contexto["painel_publico"])
+            self.assertEqual(whatsapp(request), {})
+        finally:
+            connection.set_tenant(inicial)
+
+
+@override_settings(ALLOWED_HOSTS=["testserver", ".testserver"])
+class PainelPublicoHttpTests(TestCase):
+    def test_painel_abre_no_dominio_publico(self):
+        from django_tenants.utils import get_public_schema_name
+
+        inicial = connection.tenant
+        connection.set_schema_to_public()
+        try:
+            publico, _ = Escritorio.objects.get_or_create(
+                schema_name=get_public_schema_name(), defaults={"nome": "Painel de escritórios"}
+            )
+            Dominio.objects.get_or_create(domain="painel.testserver", defaults={"tenant": publico})
+            get_user_model().objects.create_superuser("painel-root", "p@example.com", SENHA)
+            client = Client(HTTP_HOST="painel.testserver")
+            client.post("/painel/login/", {"username": "painel-root", "password": SENHA})
+            resposta = client.get("/painel/clientes/escritorio/")
+            self.assertEqual(resposta.status_code, 200)
+            self.assertContains(resposta, "Painel de escritórios")
+            self.assertNotContains(resposta, "Voltar ao ERP")
+        finally:
+            connection.set_tenant(inicial)
+
+
+class DominiosDoEscritorioInicialTests(TestCase):
+    def test_dominio_proprio_soma_ao_do_render(self):
+        inicial = connection.tenant
+        ambiente = {
+            "RENDER_EXTERNAL_HOSTNAME": "erp-teste.onrender.com",
+            "ERP_ESCRITORIO_INICIAL_DOMINIOS": "erp.escritorio-teste.com.br",
+        }
+        connection.set_schema_to_public()
+        try:
+            from clientes.management.commands.preparar_escritorios import Command
+
+            with mock.patch.dict(os.environ, ambiente):
+                escritorio = Command()._garantir_escritorio_inicial(schema_inicial())
+            dominios = set(escritorio.domains.values_list("domain", flat=True))
+            self.assertTrue({"erp-teste.onrender.com", "erp.escritorio-teste.com.br"} <= dominios)
+        finally:
+            connection.set_tenant(inicial)

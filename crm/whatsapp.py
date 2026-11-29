@@ -460,9 +460,16 @@ def abrir_conversa(telefone, *, nome="", conta=None):
 
 def processar_webhook(payload):
     recebidas = []
+    meu_numero = credenciais().phone_number_id
     for entry in payload.get("entry", []) or []:
         for change in entry.get("changes", []) or []:
             value = change.get("value", {}) or {}
+            numero = str((value.get("metadata") or {}).get("phone_number_id") or "")
+            if meu_numero and numero and numero != meu_numero:
+                # Um mesmo app da Meta pode ter vários números; este evento é de outro
+                # número (de outro escritório) e não pode entrar nesta caixa de entrada.
+                logger.warning("Evento do WhatsApp para outro número (%s) ignorado.", numero)
+                continue
             nomes = {
                 c.get("wa_id", ""): (c.get("profile") or {}).get("name", "")
                 for c in value.get("contacts", []) or []
