@@ -207,28 +207,31 @@ MODULES = {
             ("responsavel", "Responsável", "text"),
             ("prioridade", "Prioridade", "choice"),
             ("vencimento", "Vencimento", "date"),
+            ("recorrencia", "Repetir", "choice"),
             ("status", "Status", "choice"),
         ],
         "search": ("titulo", "descricao", "processo__numero_cnj"),
         "select_related": ("processo", "responsavel"),
     },
     "audiencias": {
-        "title": "Audiências",
-        "singular": "audiência",
+        "title": "Audiências e atendimentos",
+        "singular": "audiência ou atendimento",
         "feminine": True,
         "app": "juridico",
         "model": Audiencia,
         "form": AudienciaForm,
         "columns": [
             ("data_hora", "Data e hora", "datetime"),
-            ("titulo", "Audiência", "text"),
+            ("tipo", "Tipo", "choice"),
+            ("titulo", "Assunto", "text"),
             ("processo", "Processo", "text"),
-            ("modalidade", "Modalidade", "text"),
+            ("cliente", "Cliente", "text"),
+            ("modalidade", "Modalidade", "choice"),
             ("responsavel", "Responsável", "text"),
             ("status", "Status", "choice"),
         ],
-        "search": ("titulo", "local", "processo__numero_cnj", "processo__titulo"),
-        "select_related": ("processo", "responsavel"),
+        "search": ("titulo", "local", "processo__numero_cnj", "processo__titulo", "cliente__nome"),
+        "select_related": ("processo", "responsavel", "cliente"),
     },
     "atendimentos": {
         "title": "Atendimentos",
@@ -537,8 +540,9 @@ def home(request):
             {
                 "label": "Publicações urgentes",
                 "value": Publicacao.objects.filter(
-                    urgente=True,
+                    Q(urgente=True) | Q(urgente_ia=True),
                     processada=False,
+                    descartada=False,
                 ).count(),
                 "icon": "radar",
                 "tone": "mint",
@@ -621,7 +625,7 @@ def home(request):
     agenda = {}
     if can_view(Audiencia):
         agenda["audiencias"] = list(
-            Audiencia.objects.select_related("processo")
+            Audiencia.objects.select_related("processo", "cliente")
             .filter(
                 data_hora__date__in=[hoje, amanha],
                 status=Audiencia.Status.AGENDADA,
@@ -754,6 +758,10 @@ def _get_columns(module, objects):
 
 @login_required
 def record_list(request, module):
+    if module == "publicacoes":
+        from .publicacoes_views import lista
+
+        return lista(request)
     config = _get_module(module)
     _require_permission(request, f"{config['app']}.view_{config['model']._meta.model_name}")
 
@@ -800,29 +808,6 @@ def record_list(request, module):
                 row["object"].proposta.status == Proposta.Status.GANHA
                 and row["object"].pk not in existing_orders
             )
-    publication_kpis = None
-    if module == "publicacoes":
-        hoje = timezone.localdate()
-        pendentes = Publicacao.objects.filter(processada=False, descartada=False)
-        publication_kpis = {
-            "nao_tratadas": pendentes.count(),
-            "urgentes": pendentes.filter(Q(urgente=True) | Q(urgente_ia=True)).count(),
-            "tratadas_hoje": Publicacao.objects.filter(
-                processada=True, tratada_em__date=hoje
-            ).count(),
-            "descartadas_hoje": Publicacao.objects.filter(
-                descartada=True, tratada_em__date=hoje
-            ).count(),
-        }
-        status_filter = request.GET.get("status")
-        if status_filter == "pendentes":
-            queryset = queryset.filter(processada=False, descartada=False)
-        elif status_filter == "tratadas":
-            queryset = queryset.filter(processada=True)
-        elif status_filter == "descartadas":
-            queryset = queryset.filter(descartada=True)
-        page_obj = Paginator(queryset, 20).get_page(request.GET.get("page"))
-        rows = _get_columns(config, page_obj.object_list)
     return render(
         request,
         "core/record_list.html",
@@ -832,7 +817,6 @@ def record_list(request, module):
             "module": config,
             "section": config.get("section") or SECTION_LABELS.get(config["app"], config["app"]),
             "new_label": _gendered(config, "Novo", "Nova"),
-            "publication_kpis": publication_kpis,
             "status_filter": request.GET.get("status", ""),
             "columns": [column[1] for column in config["columns"]],
             "rows": rows,
@@ -900,6 +884,14 @@ def record_edit(request, module, pk=None):
                 encontrado.processo = saved
                 encontrado.situacao = ProcessoEncontrado.Situacao.VINCULADO
                 encontrado.save(update_fields=["processo", "situacao", "atualizado_em"])
+        if module == "processos" and not instance:
+            from juridico.djen import formatar_cnj
+
+            digitos = "".join(ch for ch in saved.numero_cnj if ch.isdigit())
+            if len(digitos) == 20:
+                Publicacao.objects.filter(
+                    processo__isnull=True, numero_processo=formatar_cnj(digitos)
+                ).update(processo=saved)
         atendimento_id = request.GET.get("atendimento", "")
         if module == "processos" and not instance and atendimento_id.isdigit():
             Atendimento.objects.filter(pk=int(atendimento_id), cliente=saved.cliente).update(
@@ -911,6 +903,12 @@ def record_edit(request, module, pk=None):
             f"{_gendered(config, 'atualizado', 'atualizada') if instance else _gendered(config, 'criado', 'criada')}"
             " com sucesso.",
         )
+        proxima = getattr(saved, "proxima_ocorrencia", None) if module == "tarefas" else None
+        if proxima:
+            messages.info(
+                request,
+                f"Tarefa recorrente: a próxima foi agendada para {proxima.vencimento:%d/%m/%Y}.",
+            )
         if module == "contas" and request.GET.get("depois") == "documentos":
             return redirect("cliente-documentos", pk=saved.pk)
         return redirect("record-list", module=module)

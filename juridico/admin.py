@@ -47,23 +47,23 @@ class ProcessoAdmin(admin.ModelAdmin):
 
 @admin.register(Tarefa, site=erp_admin_site)
 class TarefaAdmin(admin.ModelAdmin):
-    list_display = ("titulo", "processo", "responsavel", "prioridade", "vencimento", "status")
-    list_filter = ("prioridade", "status", "responsavel")
+    list_display = ("titulo", "processo", "responsavel", "prioridade", "vencimento", "recorrencia", "status")
+    list_filter = ("prioridade", "status", "recorrencia", "responsavel")
     search_fields = ("titulo", "descricao", "processo__numero_cnj")
 
 
 @admin.register(Publicacao, site=erp_admin_site)
 class PublicacaoAdmin(admin.ModelAdmin):
-    list_display = ("titulo", "tribunal", "monitoramento", "publicada_em", "urgente", "processada")
-    list_filter = ("urgente", "processada", "tribunal")
+    list_display = ("titulo", "numero_processo", "tribunal", "orgao", "publicada_em", "urgente", "processada", "descartada")
+    list_filter = ("urgente", "processada", "descartada", "tribunal")
     search_fields = ("titulo", "conteudo", "monitoramento")
 
 
 @admin.register(Audiencia, site=erp_admin_site)
 class AudienciaAdmin(admin.ModelAdmin):
-    list_display = ("titulo", "processo", "data_hora", "modalidade", "responsavel", "status")
-    list_filter = ("status", "modalidade", "responsavel")
-    search_fields = ("titulo", "local", "processo__numero_cnj")
+    list_display = ("titulo", "tipo", "processo", "cliente", "data_hora", "modalidade", "responsavel", "status")
+    list_filter = ("tipo", "status", "modalidade", "responsavel")
+    search_fields = ("titulo", "local", "processo__numero_cnj", "cliente__nome")
 
 
 @admin.register(IntegracaoTribunal, site=erp_admin_site)

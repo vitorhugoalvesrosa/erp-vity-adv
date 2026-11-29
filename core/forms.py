@@ -411,7 +411,21 @@ class TarefaForm(ERPModelForm):
             "prioridade",
             "status",
             "vencimento",
+            "recorrencia",
+            "recorrencia_fim",
         )
+
+    def clean(self):
+        cleaned = super().clean()
+        recorrencia = cleaned.get("recorrencia")
+        fim = cleaned.get("recorrencia_fim")
+        vencimento = cleaned.get("vencimento")
+        if recorrencia and recorrencia != Tarefa.Recorrencia.NAO_REPETE:
+            if not vencimento:
+                self.add_error("vencimento", "Informe o vencimento para a tarefa se repetir.")
+            elif fim and fim < vencimento:
+                self.add_error("recorrencia_fim", "A data final não pode ser antes do vencimento.")
+        return cleaned
 
 
 class PublicacaoForm(ERPModelForm):
@@ -419,13 +433,16 @@ class PublicacaoForm(ERPModelForm):
         model = Publicacao
         fields = (
             "processo",
-            "monitoramento",
-            "tribunal",
             "titulo",
-            "conteudo",
+            "tipo_comunicacao",
+            "tribunal",
+            "orgao",
+            "monitoramento",
+            "disponibilizada_em",
             "publicada_em",
+            "link",
             "urgente",
-            "processada",
+            "conteudo",
         )
 
 
@@ -433,15 +450,46 @@ class AudienciaForm(ERPModelForm):
     class Meta:
         model = Audiencia
         fields = (
-            "processo",
+            "tipo",
+            "modalidade",
             "titulo",
             "data_hora",
-            "modalidade",
+            "processo",
+            "cliente",
             "local",
             "responsavel",
             "status",
             "observacoes",
         )
+        widgets = {
+            "tipo": forms.RadioSelect,
+            "modalidade": forms.RadioSelect,
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for nome in ("tipo", "modalidade"):
+            self.fields[nome].widget.attrs["class"] = "choice-pill-input"
+
+    def clean(self):
+        cleaned = super().clean()
+        tipo = cleaned.get("tipo")
+        local = (cleaned.get("local") or "").strip()
+        if tipo == Audiencia.Tipo.AUDIENCIA and not cleaned.get("processo"):
+            self.add_error("processo", "Informe o processo da audiência.")
+        if tipo == Audiencia.Tipo.ATENDIMENTO and not cleaned.get("processo") and not cleaned.get("cliente"):
+            self.add_error("cliente", "Informe o cliente ou o processo do atendimento.")
+        if (
+            cleaned.get("modalidade") == Audiencia.Modalidade.VIDEOCONFERENCIA
+            and local
+            and " " not in local
+            and "." in local
+            and not local.startswith(("http://", "https://"))
+        ):
+            cleaned["local"] = f"https://{local}"
+        if cleaned.get("processo") and not cleaned.get("cliente"):
+            cleaned["cliente"] = cleaned["processo"].cliente
+        return cleaned
 
 
 class AtendimentoForm(ERPModelForm):

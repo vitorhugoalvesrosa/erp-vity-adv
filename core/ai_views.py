@@ -5,7 +5,9 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ImproperlyConfigured, PermissionDenied
 from django.db.models import Count, Sum
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import urlencode
 from django.views.decorators.http import require_POST
 
 from juridico.ai import (
@@ -27,6 +29,7 @@ from .ai import (
 )
 from .configuration_forms import AIConfigurationForm
 from .models import AIConfiguration, AIUsageLog
+from .publicacoes_views import aplicar_prazo, destino_seguro
 from .secure_storage import decrypt_text
 
 ASSISTANT_SESSION_KEY = "ai_assistant_history"
@@ -119,10 +122,17 @@ def ai_settings(request):
     )
 
 
+def _volta(request):
+    destino = destino_seguro(request, "")
+    return f"?{urlencode({'next': destino})}" if destino else ""
+
+
 @login_required
 def publicacao_ai(request, pk):
     _require(request, "juridico.view_publicacao")
-    publicacao = get_object_or_404(Publicacao.objects.select_related("processo"), pk=pk)
+    publicacao = get_object_or_404(
+        Publicacao.objects.select_related("processo", "processo__cliente", "processo__responsavel"), pk=pk
+    )
     can_analyze = request.user.has_perm("juridico.change_publicacao") and feature_enabled(
         AIUsageLog.Feature.PUBLICATION
     )
@@ -143,22 +153,27 @@ def publicacao_ai(request, pk):
             else:
                 tarefa = criar_tarefa_sugerida(publicacao, request.user)
                 messages.success(request, f"Tarefa “{tarefa.titulo}” criada. Confira o vencimento.")
-        elif action in ("processar", "descartar", "reabrir"):
+        elif action == "criar_prazo":
             _require(request, "juridico.change_publicacao")
-            publicacao.processada = action == "processar"
-            publicacao.descartada = action == "descartar"
-            publicacao.tratada_em = None if action == "reabrir" else timezone.now()
-            publicacao.save(update_fields=["processada", "descartada", "tratada_em"])
+            aplicar_prazo(request, publicacao)
+        elif action in ("processar", "concluir", "descartar", "reabrir"):
+            _require(request, "juridico.change_publicacao")
+            action = "concluir" if action == "processar" else action
+            publicacao.marcar(action)
             messages.success(
                 request,
                 {
-                    "processar": "Publicação marcada como tratada.",
+                    "concluir": "Publicação concluída: agora ela está em Tratadas.",
                     "descartar": "Publicação descartada.",
                     "reabrir": "Publicação voltou para a fila de não tratadas.",
                 }[action],
             )
-        return redirect("publicacao-ai", pk=publicacao.pk)
+            if action != "reabrir":
+                # Volta para a fila de onde veio, como no Astrea.
+                return redirect(destino_seguro(request, reverse("record-list", args=["publicacoes"])))
+        return redirect(f"{reverse('publicacao-ai', args=[publicacao.pk])}{_volta(request)}")
 
+    prazos = list(publicacao.prazos.select_related("responsavel")) if publicacao.pk else []
     return render(
         request,
         "core/publicacao_ai.html",
@@ -166,6 +181,10 @@ def publicacao_ai(request, pk):
             "page_title": publicacao.titulo,
             "active_module": "publicacoes",
             "publicacao": publicacao,
+            "prazos": prazos,
+            "voltar": destino_seguro(request, reverse("record-list", args=["publicacoes"])),
+            "can_add_prazo": request.user.has_perm("juridico.add_prazo"),
+            "prazo_padrao": publicacao.prazo_ia_dias or 15,
             "can_analyze": can_analyze,
             "ai_enabled": feature_enabled(AIUsageLog.Feature.PUBLICATION),
             "can_create_task": request.user.has_perm("juridico.add_tarefa"),
