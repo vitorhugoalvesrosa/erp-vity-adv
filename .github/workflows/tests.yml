@@ -34,21 +34,22 @@ jobs:
       - run: python manage.py test
 
   deploy:
-    # Produção: publica no Render depois que os testes passam na main
-    # (secret RENDER_DEPLOY_HOOK_URL, em Render → serviço → Settings → Deploy Hook).
-    # DEV: o próprio Render publica a branch dev quando estes testes passam
-    # (serviço erp-vity-adv-dev com Auto-Deploy "After CI checks pass").
+    # Repositório DEV: publica SOMENTE no servidor ERP VITY ADV - DEV, e só a partir
+    # da branch dev, depois que os testes passam (secret RENDER_DEV_DEPLOY_HOOK_URL).
+    # Este repo nunca dispara deploy da produção; a produção é publicada apenas
+    # pelo repositório erp-vity-adv-benitessilva.
+    # O hook fica em Render → serviço erp-vity-adv-dev → Settings → Deploy Hook.
     needs: test
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
     steps:
-      - name: Disparar deploy no Render
+      - name: Disparar deploy do DEV no Render
         env:
-          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          HOOK: ${{ secrets.RENDER_DEV_DEPLOY_HOOK_URL }}
         run: |
-          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
-            echo "::warning::Secret RENDER_DEPLOY_HOOK_URL não configurado; deploy não disparado."
+          if [ -z "$HOOK" ]; then
+            echo "::warning::Secret RENDER_DEV_DEPLOY_HOOK_URL não configurado; deploy do DEV não disparado."
             exit 0
           fi
-          curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL" > /dev/null
-          echo "Deploy de produção solicitado ao Render."
+          curl -fsS -X POST "$HOOK" > /dev/null
+          echo "Deploy do DEV solicitado ao Render."
