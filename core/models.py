@@ -243,3 +243,104 @@ class AIUsageLog(models.Model):
     @property
     def total_tokens(self):
         return self.input_tokens + self.output_tokens
+
+
+class ArtigoAjuda(models.Model):
+    """Artigo da base de conhecimento escrito pelo escritório (somado aos artigos padrão do sistema)."""
+
+    titulo = models.CharField("Título", max_length=150)
+    texto = models.TextField("Texto", help_text="Explique o passo a passo com os nomes dos menus e botões.")
+    palavras = models.CharField("Palavras-chave", max_length=255, blank=True, help_text="Ajudam a busca. Ex.: boleto pagar banco.")
+    ativo = models.BooleanField("Publicado", default=True)
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["titulo"]
+        verbose_name = "Artigo da base de conhecimento"
+        verbose_name_plural = "Base de conhecimento"
+
+    def __str__(self):
+        return self.titulo
+
+
+class ChamadoSuporte(models.Model):
+    """Pedido de atendimento humano, aberto quando a vity.IA não resolve a dúvida."""
+
+    class Status(models.TextChoices):
+        ABERTO = "aberto", "Aberto"
+        EM_ATENDIMENTO = "em_atendimento", "Em atendimento"
+        RESOLVIDO = "resolvido", "Resolvido"
+
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="chamados_suporte", verbose_name="Usuário"
+    )
+    assunto = models.CharField("Assunto", max_length=255)
+    descricao = models.TextField("O que aconteceu", blank=True)
+    conversa = models.TextField("Conversa com a vity.IA", blank=True, editable=False)
+    pagina = models.CharField("Tela", max_length=120, blank=True)
+    status = models.CharField("Status", max_length=20, choices=Status.choices, default=Status.ABERTO)
+    resposta = models.TextField("Resposta do suporte", blank=True)
+    respondido_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="chamados_respondidos"
+    )
+    criado_em = models.DateTimeField(auto_now_add=True)
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-criado_em", "-pk"]
+        verbose_name = "Chamado de suporte"
+        verbose_name_plural = "Chamados de suporte"
+
+    def __str__(self):
+        return f"#{self.pk} {self.assunto}"
+
+
+class IntegracaoAPI(models.Model):
+    """Chave e opções de um serviço externo, configuradas em Administração → Integrações e APIs."""
+
+    class Servico(models.TextChoices):
+        AUTENTIQUE = "autentique", "Autentique (assinatura eletrônica)"
+        DATAJUD = "datajud", "DataJud – CNJ (andamento dos processos)"
+        DJEN = "djen", "DJEN – ponto de acesso no Brasil (busca por OAB)"
+
+    servico = models.CharField("Serviço", max_length=20, choices=Servico.choices, unique=True)
+    chave_encrypted = models.BinaryField(editable=False, default=bytes)
+    chave_hint = models.CharField(max_length=8, blank=True, editable=False)
+    endereco = models.URLField("Endereço (URL)", max_length=500, blank=True)
+    webhook_token = models.CharField(max_length=64, blank=True, editable=False)
+    ativa = models.BooleanField("Ativa", default=True)
+    ultimo_teste_em = models.DateTimeField(null=True, blank=True, editable=False)
+    ultimo_teste_ok = models.BooleanField(default=False, editable=False)
+    ultimo_teste_mensagem = models.CharField(max_length=500, blank=True, editable=False)
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Integração (API)"
+        verbose_name_plural = "Integrações (APIs)"
+
+    def __str__(self):
+        return self.get_servico_display()
+
+    @property
+    def tem_chave(self):
+        return bool(self.chave_encrypted)
+
+    def chave(self):
+        from .secure_storage import decrypt_text
+
+        return decrypt_text(self.chave_encrypted) if self.chave_encrypted else ""
+
+    def definir_chave(self, valor):
+        import secrets
+
+        from .secure_storage import encrypt_text
+
+        self.chave_encrypted = encrypt_text(valor)
+        self.chave_hint = valor[-4:]
+        if not self.webhook_token:
+            self.webhook_token = secrets.token_urlsafe(32)
+
+
+def integracao(servico):
+    """Configuração ativa de um serviço, ou None."""
+    return IntegracaoAPI.objects.filter(servico=servico, ativa=True).first()

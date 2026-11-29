@@ -1,0 +1,89 @@
+{% extends "core/base.html" %}
+
+{% block content %}
+    <header class="page-heading">
+        <div>
+            <p class="eyebrow">Financeiro · Cobranças</p>
+            <h1>Cobrança #{{ cobranca.pk }} · {{ cobranca.cliente.nome }}</h1>
+            <p>
+                <strong>R$ {{ cobranca.valor|floatformat:"2g" }}</strong> · {{ cobranca.get_forma_display }}{% if cobranca.parcelas_cartao > 1 %} em {{ cobranca.parcelas_cartao }}x{% endif %}
+                · vence em {{ cobranca.vencimento|date:"d/m/Y" }}
+                · <span class="badge {% if cobranca.status == 'paga' %}badge-success{% elif cobranca.status == 'vencida' or cobranca.status == 'erro' %}badge-danger{% elif cobranca.status == 'pendente' %}badge-warning{% else %}badge-neutral{% endif %}">{{ cobranca.get_status_display }}</span>
+            </p>
+        </div>
+        <div class="page-heading-actions">
+            <form method="post" action="{% url 'cobranca-atualizar' pk=cobranca.pk %}">{% csrf_token %}<button class="button button-secondary" type="submit">Consultar no banco</button></form>
+            {% if can_change and cobranca.em_aberto %}
+                <form method="post" action="{% url 'cobranca-cancelar' pk=cobranca.pk %}" onsubmit="return confirm('Cancelar esta cobrança no banco? O link deixa de funcionar.');">{% csrf_token %}<button class="button button-secondary" type="submit">Cancelar cobrança</button></form>
+            {% endif %}
+            <a class="button button-secondary" href="{% url 'cobrancas' %}">Voltar</a>
+        </div>
+    </header>
+
+    {% if cobranca.mensagem %}<div class="notice {% if cobranca.status == 'erro' %}notice-warning{% else %}notice-info{% endif %} list-notice" role="status"><p>{{ cobranca.mensagem }}</p></div>{% endif %}
+
+    <div class="adv-stack">
+        {% if cobranca.status == "paga" %}
+            <section class="panel">
+                <div class="panel-header"><div><h2>Pagamento recebido</h2><p>Baixa feita automaticamente em Contas a receber.</p></div></div>
+                <dl class="detail-list">
+                    <dt>Pago em</dt><dd>{{ cobranca.pago_em|date:"d/m/Y" }}</dd>
+                    <dt>Valor pago</dt><dd>R$ {{ cobranca.valor_pago|floatformat:"2g" }}</dd>
+                    {% if cobranca.valor_liquido %}<dt>Líquido (após tarifa)</dt><dd>R$ {{ cobranca.valor_liquido|floatformat:"2g" }}</dd>{% endif %}
+                </dl>
+            </section>
+        {% endif %}
+
+        {% if cobranca.em_aberto %}
+            <section class="panel">
+                <div class="panel-header"><div><h2>Enviar ao cliente</h2><p>Mande o link; o cliente paga pelo meio escolhido e o ERP dá baixa sozinho.</p></div></div>
+                <div class="cobranca-envio">
+                    {% if cobranca.link_pagamento %}
+                        <div class="form-field is-wide">
+                            <label>Link de pagamento</label>
+                            <div class="copy-row"><input class="form-control" type="text" readonly value="{{ cobranca.link_pagamento }}" data-copy-source><button class="button button-secondary" type="button" data-copy-button>Copiar</button></div>
+                        </div>
+                    {% endif %}
+                    {% if cobranca.linha_digitavel %}
+                        <div class="form-field is-wide">
+                            <label>Linha digitável do boleto</label>
+                            <div class="copy-row"><input class="form-control num" type="text" readonly value="{{ cobranca.linha_digitavel }}" data-copy-source><button class="button button-secondary" type="button" data-copy-button>Copiar</button></div>
+                        </div>
+                    {% endif %}
+                    {% if cobranca.pix_copia_cola %}
+                        <div class="form-field is-wide">
+                            <label>Pix copia e cola</label>
+                            <div class="copy-row"><input class="form-control" type="text" readonly value="{{ cobranca.pix_copia_cola }}" data-copy-source><button class="button button-secondary" type="button" data-copy-button>Copiar</button></div>
+                        </div>
+                    {% endif %}
+                    {% if cobranca.pix_qrcode %}<img class="pix-qrcode" src="data:image/png;base64,{{ cobranca.pix_qrcode }}" alt="QR Code Pix da cobrança" width="200" height="200">{% endif %}
+                    <div class="page-heading-actions">
+                        {% if cobranca.link_boleto %}<a class="button button-secondary" href="{{ cobranca.link_boleto }}" target="_blank" rel="noopener noreferrer">PDF do boleto ↗</a>{% elif cobranca.provedor == "inter" %}<a class="button button-secondary" href="{% url 'cobranca-pdf' pk=cobranca.pk %}" target="_blank" rel="noopener">PDF do boleto</a>{% endif %}
+                        {% if whatsapp %}<a class="button" href="{{ whatsapp }}" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#icon-phone-chat"></use></svg> Enviar pelo WhatsApp</a>{% endif %}
+                    </div>
+                </div>
+            </section>
+        {% endif %}
+
+        <section class="panel">
+            <div class="panel-header"><div><h2>Detalhes</h2></div></div>
+            <dl class="detail-list">
+                <dt>Parcela</dt><dd>R$ {{ cobranca.conta_receber.valor_parcela|floatformat:"2g" }} · vencimento original {{ cobranca.conta_receber.data_vencimento|date:"d/m/Y" }} · {{ cobranca.conta_receber.get_status_pagamento_display }}</dd>
+                {% if cobranca.taxa_percentual %}<dt>Taxa do cartão</dt><dd>{{ cobranca.taxa_percentual }}%{% if cobranca.taxa_repassada %} (repassada ao cliente){% endif %}</dd>{% endif %}
+                <dt>Banco</dt><dd>{{ cobranca.configuracao|default:cobranca.provedor }}</dd>
+                <dt>ID no banco</dt><dd class="num">{{ cobranca.id_externo|default:"—" }}</dd>
+                <dt>Gerada por</dt><dd>{{ cobranca.criado_por.get_full_name|default:cobranca.criado_por.username|default:"—" }} em {{ cobranca.criado_em|date:"d/m/Y H:i" }}</dd>
+            </dl>
+        </section>
+    </div>
+
+    <script>
+        document.querySelectorAll("[data-copy-button]").forEach((botao) => {
+            botao.addEventListener("click", async () => {
+                const campo = botao.parentElement.querySelector("[data-copy-source]");
+                try { await navigator.clipboard.writeText(campo.value); } catch (e) { campo.select(); document.execCommand("copy"); }
+                const texto = botao.textContent; botao.textContent = "Copiado!"; setTimeout(() => { botao.textContent = texto; }, 1500);
+            });
+        });
+    </script>
+{% endblock %}

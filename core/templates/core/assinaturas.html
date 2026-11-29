@@ -1,0 +1,62 @@
+{% extends "core/base.html" %}
+
+{% block content %}
+    <header class="page-heading">
+        <div>
+            <p class="eyebrow">Jurídico · Documentos</p>
+            <h1>Assinaturas</h1>
+            <p>Envie PDFs para o cliente assinar (Autentique) ou assine com o certificado A1 do escritório (ICP-Brasil).</p>
+        </div>
+    </header>
+
+    {% if not autentique_ok %}
+        <div class="notice notice-info list-notice" role="note"><p>O Autentique ainda não está conectado{% if user.is_superuser %}: <a class="text-link" href="{% url 'integracao-api' servico='autentique' %}">configurar</a>{% endif %}. A assinatura com certificado A1 funciona sem ele.</p></div>
+    {% endif %}
+
+    {% if perms.juridico.add_documentoassinatura %}
+        <section class="panel">
+            <div class="panel-header"><div><h2>Novo documento</h2><p>Procurações e declarações saem prontas em Clientes → Documentos e anexos (“Assinar”). Aqui você envia qualquer PDF.</p></div></div>
+            <form class="anexo-form" method="post" enctype="multipart/form-data" action="{% url 'assinatura-nova' %}">
+                {% csrf_token %}
+                <input class="form-control" type="file" name="arquivo" accept="application/pdf" required aria-label="PDF">
+                <input class="form-control" type="text" name="titulo" maxlength="200" placeholder="Título (ex.: Contrato de honorários)" aria-label="Título">
+                <select class="form-select" name="conta" aria-label="Cliente">
+                    <option value="">Sem cliente</option>
+                    {% for c in clientes %}<option value="{{ c.pk }}">{{ c.nome }}</option>{% endfor %}
+                </select>
+                <button class="button" type="submit">Enviar PDF</button>
+            </form>
+        </section>
+    {% endif %}
+
+    <form class="search-bar" method="get" role="search">
+        <svg class="icon search-icon" aria-hidden="true"><use href="#icon-search"></use></svg>
+        <input class="form-control" type="search" name="q" value="{{ busca }}" placeholder="Título ou cliente" aria-label="Buscar documentos">
+        <select class="form-select" name="status" aria-label="Status">
+            <option value="">Todos</option>
+            {% for valor, rotulo in status_opcoes %}<option value="{{ valor }}"{% if valor == status %} selected{% endif %}>{{ rotulo }}</option>{% endfor %}
+        </select>
+        <button class="button button-secondary" type="submit">Filtrar</button>
+    </form>
+
+    <section class="panel">
+        <div class="table-wrap">
+            <table class="data-table data-table-stack">
+                <thead><tr><th>Documento</th><th>Cliente</th><th>Criado em</th><th>Certificado A1</th><th>Status</th></tr></thead>
+                <tbody>
+                    {% for doc in page_obj %}
+                        <tr>
+                            <td data-label="Documento"><a class="text-link" href="{% url 'assinatura-detalhe' pk=doc.pk %}">{{ doc.titulo }}</a>{% if doc.origem %}<small class="cell-sub">{{ doc.origem }}</small>{% endif %}</td>
+                            <td data-label="Cliente">{{ doc.conta.nome|default:"—" }}</td>
+                            <td class="num" data-label="Criado em">{{ doc.criado_em|date:"d/m/Y H:i" }}</td>
+                            <td data-label="Certificado A1">{% if doc.icp_em %}<span class="badge badge-success">Assinado</span>{% else %}—{% endif %}</td>
+                            <td data-label="Status"><span class="badge {% if doc.status == 'assinado' %}badge-success{% elif doc.status == 'recusado' %}badge-danger{% elif doc.status == 'enviado' or doc.status == 'parcial' %}badge-warning{% else %}badge-neutral{% endif %}">{{ doc.get_status_display }}</span></td>
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="5"><div class="empty-state"><strong>Nenhum documento</strong></div></td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+{% endblock %}

@@ -1,0 +1,42 @@
+{% extends "core/base.html" %}
+
+{% block content %}
+    <header class="page-heading">
+        <div>
+            <p class="eyebrow">Jurídico</p>
+            <h1>Pesquisa de jurisprudência</h1>
+            <p>Digite os termos uma vez e pesquise em todos os tribunais do Brasil: superiores, TJs, TRFs e TRTs. Cada link abre a busca no site oficial (ou no JusBrasil).</p>
+        </div>
+        {% if perms.juridico.change_processo %}<a class="button button-secondary" href="{% url 'ai-assistant' %}"><svg class="icon" aria-hidden="true"><use href="#icon-spark"></use></svg> Assistente IA</a>{% endif %}
+    </header>
+
+    <form class="search-bar" method="get" role="search">
+        <svg class="icon search-icon" aria-hidden="true"><use href="#icon-search"></use></svg>
+        <input class="form-control" type="search" name="q" value="{{ termos }}" placeholder='Ex.: "dano moral" atraso voo' aria-label="Termos da pesquisa" autofocus>
+        <button class="button" type="submit">Pesquisar</button>
+    </form>
+
+    {% if termos %}
+        <div class="adv-stack">
+            {% for titulo, links in grupos %}
+                <section class="panel">
+                    <div class="panel-header"><div><h2>{{ titulo }}</h2></div>{% if links|length > 3 %}<button class="text-link row-action-button" type="button" data-abrir-todos>Abrir todos</button>{% endif %}</div>
+                    <div class="juris-links">
+                        {% for nome, url in links %}<a class="chip" href="{{ url }}" target="_blank" rel="noopener noreferrer">{{ nome }} ↗</a>{% endfor %}
+                    </div>
+                </section>
+            {% endfor %}
+        </div>
+        <p class="helptext">Use aspas para frase exata. Confira sempre o inteiro teor no site do tribunal antes de citar.</p>
+    {% else %}
+        <div class="panel empty-state"><span class="empty-icon"><svg class="icon" aria-hidden="true"><use href="#icon-gavel"></use></svg></span><strong>Digite os termos acima</strong><p>Ex.: tema, artigo de lei, súmula ou número do recurso.</p></div>
+    {% endif %}
+
+    <script>
+        document.querySelectorAll("[data-abrir-todos]").forEach((botao) => botao.addEventListener("click", () => {
+            const links = [...botao.closest("section").querySelectorAll(".juris-links a")];
+            if (links.length > 6 && !confirm(`Abrir ${links.length} abas?`)) return;
+            links.forEach((a) => window.open(a.href, "_blank", "noopener"));
+        }));
+    </script>
+{% endblock %}

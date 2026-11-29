@@ -58,6 +58,15 @@ O link **Esqueci minha senha** na tela de login envia um link de uso único para
 - `gerente`: acesso de leitura e escrita aos módulos do ERP e à API, sem acesso ao Django Admin.
 - `operador`: somente leitura nos módulos de CRM, produtos e financeiro, sem permissões de escrita ou gestão de usuários.
 
+Perfis do escritório (grupos em Administração → Grupos e permissões; atribua ao usuário no Django Admin), definidos em `core/access_control.py`:
+
+| Perfil | Pode |
+| --- | --- |
+| Recepcionista | clientes e CRM (sem excluir), atendimentos, audiências e tarefas; vê processos; não vê financeiro nem honorários |
+| Diretor comercial | CRM, produtos e financeiro completos (inclusive comissões); vê o jurídico |
+| Assistente jurídica | jurídico e clientes (sem excluir); vê contas a receber |
+| Advogado associado | jurídico (sem excluir), edita clientes, vê as comissões |
+
 O deploy atualiza os grupos e suas permissões após aplicar as migrations.
 
 ## Aplicações
@@ -173,15 +182,63 @@ A **vity.IA**, chatbot no canto inferior direito de todas as telas, responde as 
 - Sem IA, a busca por palavras (sem diferenciar acentos) devolve os artigos mais próximos.
 - Cada usuário vê só os artigos das telas a que tem acesso. O limite é de 30 perguntas a cada 10 minutos por usuário.
 - Ao criar ou mudar uma tela, atualize o artigo correspondente em `core/support.py`. Um teste confere se todos os links dos artigos existem.
+- **Base de conhecimento do escritório**: o administrador escreve artigos próprios em Administração → Suporte → Base de conhecimento; eles entram na busca e nas respostas da vity.IA.
+- **Atendimento humano**: abaixo de cada resposta, “Não resolveu? Falar com um atendente” abre um chamado com a conversa e avisa os superusuários por e-mail. O usuário acompanha em `/ajuda/chamados/`; o administrador responde e muda o status ali.
 
 ## Peças, kanban, timesheet e atendimentos
 
 - **Peças com IA** (`/pecas/`): petição inicial cível, reclamação trabalhista, contestação, réplica, especificação de provas, apelação, embargos de declaração, agravo de instrumento e outras. A minuta usa os fatos informados e os dados do processo vinculado, deixa marcadores como `[NOME DO AUTOR]` onde faltar informação, pode ser editada e baixada em `.docx` (Times New Roman 12, justificado, espaçamento 1,5).
-- **Quadro de tarefas** (`/tarefas/quadro/`): colunas A fazer, Fazendo e Concluída, com arrastar e soltar e filtro Minhas/Todas.
+- **Quadro de tarefas** (`/tarefas/quadro/`): arrastar e soltar e filtro Minhas/Todas. As colunas são personalizáveis em “Personalizar colunas” (nome, cor, ordem, status); “Restaurar layout padrão” volta para A fazer, Fazendo, Aguardando cliente/tribunal e Concluída.
+- **Agenda** (`/agenda/`): audiências, prazos e tarefas por dia, semana ou mês, com filtro por tipo e “Só os meus”.
+- **Consultas salvas do DJEN**: a busca por OAB guarda a íntegra de cada publicação; o número do processo abre a consulta dentro do ERP (`/app/djen/encontrados/`). Outros advogados citados nas mesmas publicações ficam listados; os já cadastrados como parceiros/associados são vinculados ao processo automaticamente.
+- **Comissões de parceiros** (`/app/comissoes/`): percentual sobre a venda, pago só na entrada, entrada + parcelas ou a partir da primeira parcela. Ao marcar a parcela do cliente como paga, o ERP cria a conta a pagar da comissão (categoria Correspondentes e parceiros) com os dados bancários do parceiro; se a parcela voltar para em aberto, a comissão não paga é cancelada.
+- **Anexos do cliente**: em Clientes → Documentos e anexos, até 10 MB por arquivo, guardados no banco (o disco do Render é apagado a cada deploy).
 - **Timesheet com cronômetro**: o botão "Timesheet" no topo conta o tempo mesmo trocando de página; ao parar, abre o lançamento de horas preenchido (e com o processo, se estiver numa ficha de processo).
 - **Honorários** (fixo, mensal, êxito em %, por hora) e **despesas** por processo, com totais na ficha do processo.
 - **Atendimentos**: registro de conversas com o cliente; "Converter em processo" abre o cadastro preenchido e vincula o atendimento.
 - **Publicações**: tratar, descartar ou reabrir, com indicadores de não tratadas, urgentes, tratadas e descartadas no dia.
+
+## Integrações e APIs
+
+Todas as conexões externas ficam em **Administração → Integrações e APIs** (`/administracao/integracoes/`), só para superusuários, com situação, passo a passo e "Testar conexão". As chaves são criptografadas com `CONFIG_ENCRYPTION_KEY` e nunca são exibidas.
+
+| Integração | Para quê | Onde no código |
+| --- | --- | --- |
+| Banco e cobranças | boleto, Pix e cartão com baixa automática: Asaas, Banco Inter, Mercado Pago e Efí (várias contas ao mesmo tempo); qualquer outro banco por extrato OFX | `financeiro/bancos/`, `financeiro/cobranca.py`, `financeiro/conciliacao.py` |
+| Autentique | o cliente assina PDFs pelo link, e-mail ou WhatsApp | `juridico/autentique.py`, `core/assinaturas_views.py` |
+| Certificado A1 (ICP-Brasil) | o escritório assina PDFs (PAdES, conferível em validar.iti.gov.br) | `juridico/assinatura_icp.py` |
+| DataJud (CNJ) | andamento de processos de qualquer tribunal, pelo número CNJ | `juridico/datajud.py` |
+| DJEN | busca de processos por OAB | `juridico/djen.py` |
+| WhatsApp, e-mail e IA | já existentes; agora também listados aqui | — |
+
+### Cobrança bancária (vários bancos)
+
+| Banco | Boleto | Pix | Cartão | Credenciais |
+| --- | --- | --- | --- | --- |
+| Asaas | sim | sim | até 21x | chave de API |
+| Banco Inter | sim (com QR Pix) | sim | não | Client ID/Secret + certificado `.crt` e `.key` (mTLS) |
+| Mercado Pago | sim | sim | link, até 12x | Access Token |
+| Efí (Gerencianet) | sim (bolix) | sim | link | Client ID/Secret da API de Cobranças |
+| Qualquer outro | — | — | — | extrato OFX (conciliação) |
+
+- Conecte uma ou várias contas em Administração → Integrações e APIs → Banco e cobranças; uma é a padrão e cada cobrança escolhe a conta. A tela de emissão só mostra as formas que o banco escolhido aceita.
+- Cada conta tem o próprio webhook `/app/cobrancas/webhook/<conta>/<token>/`. Avisos que não são assinados pelo banco (Inter, Mercado Pago, Efí) são confirmados consultando a API antes da baixa.
+- Na baixa: parcela paga, pagamento registrado, tarifa em Contas a pagar e comissões geradas; estorno desfaz. `python manage.py sincronizar_cobrancas` consulta as cobranças em aberto, caso algum aviso se perca.
+- **Conciliação OFX** (`/app/recebiveis/conciliacao/`): para bancos sem API, o extrato exportado do internet banking dá baixa nas parcelas de mesmo valor, com confirmação; cada crédito (FITID) só é usado uma vez.
+- Para incluir outro banco, crie um provedor em `financeiro/bancos/` seguindo `base.Provedor` e registre em `financeiro/bancos/__init__.py`.
+- Comece no ambiente de testes (sandbox) e troque para produção quando validar.
+
+### Taxas do cartão
+
+Tabela em Financeiro → Taxas do cartão (padrão: 1x 3,99%, 2x 5,99%, 3x 6,99%, 4x 7,89%, 5x 8,79%, 6x 9,59%, 7x 10,49%, 8x 11,49%, 9x 13,99%, 10x 14,99%). O simulador mostra quanto o escritório recebe e quanto cobrar para repassar a taxa; a cobrança no cartão usa a mesma tabela.
+
+### DataJud e DJEN fora do Brasil
+
+As APIs do CNJ não respondem a servidores de fora do país (o Render fica nos EUA). O ponto de acesso em `deploy/djen-proxy` (Vercel, região São Paulo) atende o DJEN (`/api/comunicacao`) e o DataJud (`/api/datajud`). `python manage.py sincronizar_datajud` atualiza os processos ativos.
+
+### Jurisprudência
+
+Jurídico → Jurisprudência monta a pesquisa nos sites oficiais de todos os tribunais (STF, STJ, TST, TSE, STM, 27 TJs, 6 TRFs, 24 TRTs) e no JusBrasil. Não há API pública única de jurisprudência.
 
 ## Roadmap (referência SisJud e Astrea)
 
@@ -212,10 +269,12 @@ Toda mudança passa primeiro pelo **ERP VITY ADV - DEV** e só depois chega aos 
 
 | Ambiente | Branch | Serviço no Render | Banco | Deploy |
 | --- | --- | --- | --- | --- |
-| DEV | `dev` | `erp-vity-adv-dev` | branch `dev` do Neon | push na `dev`, depois dos testes (secret `RENDER_DEV_DEPLOY_HOOK_URL`) |
-| Produção | `main` | `erp-vity-adv` | branch principal do Neon | push na `main`, depois dos testes (secret `RENDER_DEPLOY_HOOK_URL`) |
+| DEV | `dev` | `erp-vity-adv-dev` (https://erp-vity-adv-dev.onrender.com) | branch `dev` do Neon (projeto `erp-vity-adv`) | automático: o Render publica quando os testes do GitHub passam |
+| Produção | `main` | `erp-vity-adv` | branch `production` do Neon (projeto `erp-vity-adv`), conexão direta | push na `main`, depois dos testes (secret `RENDER_DEPLOY_HOOK_URL`) |
 
 Fluxo: crie a mudança numa branch e abra o PR para a `dev`; com os testes passando, faça o merge e confira no DEV. Aprovada, abra o PR `dev` → `main`; o merge publica na produção para todos os escritórios.
+
+Os bancos ficam no Neon (projeto `erp-vity-adv`): a produção na branch `production` e o DEV na branch `dev`. Os serviços `erp-vity` e `erp-vity-cbvo`, de outro repositório, também usam a branch `production`. Em 29/11/2026 o banco saiu do PostgreSQL gratuito do Render (`erp-vity-db-cbvo`), que expira em 11/12/2026 e fica só como cópia de segurança até lá.
 
 O DEV usa `ERP_AMBIENTE=dev`, que mostra a faixa “AMBIENTE DEV” em todas as telas e o prefixo [DEV] no título, manda os e-mails para o log em vez de enviá-los e bloqueia o envio pelo WhatsApp (libere com `ERP_DEV_PERMITIR_ENVIOS=true`, de preferência com credenciais de teste). Use uma `CONFIG_ENCRYPTION_KEY` diferente da produção: assim as senhas e tokens copiados do banco de produção não funcionam no DEV.
 

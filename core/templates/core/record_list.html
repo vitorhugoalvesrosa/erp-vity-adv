@@ -20,6 +20,33 @@
             <a class="kpi {% if status_filter == 'descartadas' %}is-active{% endif %}" href="?status=descartadas"><span>Descartadas hoje</span><strong class="num">{{ publication_kpis.descartadas_hoje }}</strong></a>
         </section>
     {% endif %}
+    {% if active_module == "colunas-kanban" %}
+        <div class="notice notice-info list-notice" role="note">
+            <p>Crie, renomeie, reordene e pinte as colunas do quadro. Cada coluna corresponde a um status da tarefa: ao mover um cartão para ela, a tarefa recebe esse status.</p>
+            <div class="list-notice-actions">
+                <a class="button button-secondary" href="{% url 'kanban' %}">Ver o quadro</a>
+                {% if perms.juridico.change_colunakanban %}
+                    <form method="post" action="{% url 'kanban-layout-padrao' %}" onsubmit="return confirm('Substituir as colunas atuais pelo layout padrão (A fazer, Fazendo, Aguardando, Concluída)?');">{% csrf_token %}<button class="button button-secondary" type="submit">Restaurar layout padrão</button></form>
+                {% endif %}
+            </div>
+        </div>
+    {% elif active_module == "comissoes" %}
+        <div class="notice notice-info list-notice" role="note">
+            <p>Ligue um parceiro ou associado a uma venda e informe o percentual. Quando a parcela do cliente for marcada como <strong>paga</strong> em Contas a receber, o ERP cria sozinho a conta a pagar da comissão (categoria “Correspondentes e parceiros”), com os dados bancários do parceiro.</p>
+        </div>
+    {% elif active_module == "taxas-cartao" %}
+        <div class="notice notice-info list-notice" role="note">
+            <p>Taxa descontada em cada parcelamento no cartão. É usada no simulador e ao gerar cobrança no cartão (com opção de repassar a taxa ao cliente).</p>
+            <div class="list-notice-actions"><a class="button button-secondary" href="{% url 'simulador-cartao' %}">Abrir o simulador</a></div>
+        </div>
+    {% elif active_module == "recebiveis" %}
+        <div class="list-notice-actions">
+            <a class="button button-secondary" href="{% url 'cobrancas' %}"><svg class="icon" aria-hidden="true"><use href="#icon-receivable"></use></svg> Cobranças emitidas</a>
+            {% if perms.financeiro.change_contareceber %}<a class="button button-secondary" href="{% url 'conciliacao' %}"><svg class="icon" aria-hidden="true"><use href="#icon-download"></use></svg> Baixar pelo extrato (OFX)</a>{% endif %}
+        </div>
+    {% elif active_module == "advogados" %}
+        <div class="list-notice-actions"><a class="button button-secondary" href="{% url 'djen-consultas' %}"><svg class="icon" aria-hidden="true"><use href="#icon-search"></use></svg> Processos encontrados no DJEN</a></div>
+    {% endif %}
     {% if active_module == "tarefas" %}
         <nav class="segmented" aria-label="Visualização">
             <a class="is-active" href="{% url 'record-list' module='tarefas' %}">Lista</a>
@@ -40,7 +67,7 @@
                 <thead>
                     <tr>
                         {% for column in columns %}<th>{{ column }}</th>{% endfor %}
-                        {% if can_change or can_delete or can_generate_order or can_generate_contract or active_module == "contratos" or active_module == "processos" or active_module == "publicacoes" or active_module == "atendimentos" %}<th class="actions-col"><span class="visually-hidden">Ações</span></th>{% endif %}
+                        {% if can_change or can_delete or can_generate_order or can_generate_contract or active_module == "contratos" or active_module == "processos" or active_module == "publicacoes" or active_module == "atendimentos" or active_module == "recebiveis" %}<th class="actions-col"><span class="visually-hidden">Ações</span></th>{% endif %}
                     </tr>
                 </thead>
                 <tbody>
@@ -55,7 +82,7 @@
                                     {% else %}{{ cell.value|default:"—" }}{% endif %}
                                 </td>
                             {% endfor %}
-                            {% if can_change or can_delete or can_generate_order or can_generate_contract or active_module == "contratos" or active_module == "processos" or active_module == "publicacoes" or active_module == "atendimentos" %}
+                            {% if can_change or can_delete or can_generate_order or can_generate_contract or active_module == "contratos" or active_module == "processos" or active_module == "publicacoes" or active_module == "atendimentos" or active_module == "recebiveis" %}
                                 <td class="cell-actions">
                                     <div class="row-actions">
                                         {% if active_module == "propostas" and row.can_generate_order %}
@@ -74,7 +101,7 @@
                                             <a class="text-link" href="{% url 'processo-ai' pk=row.object.pk %}"><svg class="icon" aria-hidden="true"><use href="#icon-spark"></use></svg> Ficha</a>
                                         {% endif %}
                                         {% if active_module == "contas" %}
-                                            <a class="text-link" href="{% url 'cliente-documentos' pk=row.object.pk %}">Documentos</a>
+                                            <a class="text-link" href="{% url 'cliente-documentos' pk=row.object.pk %}">Documentos e anexos</a>
                                         {% endif %}
                                         {% if active_module == "advogados" %}
                                             <a class="text-link" href="{% url 'advogado-detalhe' pk=row.object.pk %}">Processos</a>
@@ -85,8 +112,16 @@
                                         {% if active_module == "atendimentos" and row.object.status != "convertido" and perms.juridico.add_processo %}
                                             <a class="text-link" href="{% url 'atendimento-converter' pk=row.object.pk %}">Converter em processo</a>
                                         {% endif %}
+                                        {% if active_module == "recebiveis" %}
+                                            {% if row.cobranca %}
+                                                <a class="text-link" href="{% url 'cobranca-detalhe' pk=row.cobranca.pk %}">Cobrança: {{ row.cobranca.get_status_display|lower }}</a>
+                                            {% elif row.object.status_pagamento != "pago" and perms.financeiro.add_cobranca %}
+                                                <a class="text-link" href="{% url 'cobranca-nova' conta_receber_pk=row.object.pk %}">Gerar cobrança</a>
+                                            {% endif %}
+                                        {% endif %}
                                         {% if active_module == "contratos" %}
                                             <a class="text-link" href="{% url 'contract-pdf' pk=row.object.pk %}" target="_blank" rel="noopener">PDF para impressão</a>
+                                            {% if perms.juridico.add_documentoassinatura %}<a class="text-link" href="{% url 'assinatura-nova' %}?contrato={{ row.object.pk }}">Enviar para assinatura</a>{% endif %}
                                         {% endif %}
                                         {% if can_change %}
                                             <a class="text-link" href="{% url 'record-edit' module=active_module pk=row.object.pk %}">Editar</a>

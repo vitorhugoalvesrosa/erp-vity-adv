@@ -1,0 +1,48 @@
+{% extends "core/base.html" %}
+
+{% block content %}
+    <header class="page-heading">
+        <div>
+            <p class="eyebrow">Suporte · Chamado #{{ chamado.pk }}</p>
+            <h1>{{ chamado.assunto }}</h1>
+            <p>
+                Aberto por {{ chamado.usuario.get_full_name|default:chamado.usuario.username }} em {{ chamado.criado_em|date:"d/m/Y H:i" }}{% if chamado.pagina %} · tela “{{ chamado.pagina }}”{% endif %}
+                · <span class="badge {% if chamado.status == 'resolvido' %}badge-success{% elif chamado.status == 'aberto' %}badge-warning{% else %}badge-info{% endif %}">{{ chamado.get_status_display }}</span>
+            </p>
+        </div>
+        <div class="page-heading-actions"><a class="button button-secondary" href="{% url 'ajuda-chamados' %}">Voltar</a></div>
+    </header>
+
+    <div class="adv-stack">
+        <section class="panel">
+            <div class="panel-header"><div><h2>Pedido</h2></div></div>
+            <p class="chamado-texto">{{ chamado.descricao|default:"(sem descrição)"|linebreaksbr }}</p>
+            {% if chamado.conversa %}
+                <details class="djen-publicacao"><summary>Conversa com a vity.IA</summary><div class="djen-texto">{{ chamado.conversa|linebreaksbr }}</div></details>
+            {% endif %}
+        </section>
+
+        <section class="panel">
+            <div class="panel-header"><div><h2>Resposta do suporte</h2>{% if chamado.respondido_por %}<p>Por {{ chamado.respondido_por.get_full_name|default:chamado.respondido_por.username }} · {{ chamado.atualizado_em|date:"d/m/Y H:i" }}</p>{% endif %}</div></div>
+            {% if e_suporte %}
+                <form method="post" class="chamado-form">
+                    {% csrf_token %}
+                    <textarea class="form-control" name="resposta" rows="6" maxlength="8000" aria-label="Resposta" placeholder="Escreva a resposta para o usuário">{{ chamado.resposta }}</textarea>
+                    <div class="form-actions">
+                        <select class="form-select" name="status" aria-label="Status">
+                            {% for valor, rotulo in status_opcoes %}<option value="{{ valor }}"{% if valor == chamado.status %} selected{% endif %}>{{ rotulo }}</option>{% endfor %}
+                        </select>
+                        <button class="button" type="submit">Salvar resposta</button>
+                    </div>
+                </form>
+            {% elif chamado.resposta %}
+                <p class="chamado-texto">{{ chamado.resposta|linebreaksbr }}</p>
+            {% else %}
+                <p class="muted">Ainda sem resposta. Você será atendido em breve.</p>
+            {% endif %}
+            {% if not e_suporte and chamado.status != "resolvido" %}
+                <form method="post">{% csrf_token %}<input type="hidden" name="acao" value="resolvido"><button class="button button-secondary" type="submit">Meu problema foi resolvido</button></form>
+            {% endif %}
+        </section>
+    </div>
+{% endblock %}
