@@ -30,35 +30,6 @@ services:
       - key: ERP_ESCRITORIO_INICIAL_NOME
         value: ERP VITY ADV - Benites Silva
 
-  # Ambiente DEV: recebe primeiro tudo o que vai para a branch dev. Banco próprio
-  # (branch "dev" do Neon) e CONFIG_ENCRYPTION_KEY própria. Não envia e-mails nem
-  # WhatsApp a clientes enquanto ERP_DEV_PERMITIR_ENVIOS estiver desligado.
-  - type: web
-    name: erp-vity-adv-dev
-    branch: dev
-    autoDeploy: false
-    runtime: python
-    plan: free
-    buildCommand: pip install -r requirements.txt && python manage.py collectstatic --no-input
-    startCommand: bash start.sh
-    envVars:
-      - key: PYTHON_VERSION
-        value: 3.12.8
-      - key: DATABASE_URL
-        sync: false
-      - key: SECRET_KEY
-        generateValue: true
-      - key: CONFIG_ENCRYPTION_KEY
-        sync: false
-      - key: DJEN_BASE_URL
-        sync: false
-      - key: DJEN_PROXY_TOKEN
-        sync: false
-      - key: DEBUG
-        value: "false"
-      - key: SECURE_SSL_REDIRECT
-        value: "true"
-      - key: ERP_AMBIENTE
-        value: dev
-      - key: ERP_ESCRITORIO_INICIAL_NOME
-        value: ERP VITY ADV - DEV
+
+# O ambiente DEV (serviço erp-vity-adv-dev) é totalmente independente e vive no
+# repositório erp-vity-adv-dev, com banco próprio no Neon. Não declare o DEV aqui.
