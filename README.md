@@ -213,9 +213,11 @@ Toda mudança passa primeiro pelo **ERP VITY ADV - DEV** e só depois chega aos 
 | Ambiente | Branch | Serviço no Render | Banco | Deploy |
 | --- | --- | --- | --- | --- |
 | DEV | `dev` | `erp-vity-adv-dev` (https://erp-vity-adv-dev.onrender.com) | branch `dev` do Neon (projeto `erp-vity-adv`) | automático: o Render publica quando os testes do GitHub passam |
-| Produção | `main` | `erp-vity-adv` | PostgreSQL do Render (`erp-vity-db-cbvo`) | push na `main`, depois dos testes (secret `RENDER_DEPLOY_HOOK_URL`) |
+| Produção | `main` | `erp-vity-adv` | branch `production` do Neon (projeto `erp-vity-adv`), conexão direta | push na `main`, depois dos testes (secret `RENDER_DEPLOY_HOOK_URL`) |
 
 Fluxo: crie a mudança numa branch e abra o PR para a `dev`; com os testes passando, faça o merge e confira no DEV. Aprovada, abra o PR `dev` → `main`; o merge publica na produção para todos os escritórios.
+
+Os bancos ficam no Neon (projeto `erp-vity-adv`): a produção na branch `production` e o DEV na branch `dev`. Os serviços `erp-vity` e `erp-vity-cbvo`, de outro repositório, também usam a branch `production`. Em 29/11/2026 o banco saiu do PostgreSQL gratuito do Render (`erp-vity-db-cbvo`), que expira em 11/12/2026 e fica só como cópia de segurança até lá.
 
 O DEV usa `ERP_AMBIENTE=dev`, que mostra a faixa “AMBIENTE DEV” em todas as telas e o prefixo [DEV] no título, manda os e-mails para o log em vez de enviá-los e bloqueia o envio pelo WhatsApp (libere com `ERP_DEV_PERMITIR_ENVIOS=true`, de preferência com credenciais de teste). Use uma `CONFIG_ENCRYPTION_KEY` diferente da produção: assim as senhas e tokens copiados do banco de produção não funcionam no DEV.
 
