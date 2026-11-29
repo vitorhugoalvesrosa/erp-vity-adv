@@ -237,6 +237,10 @@ O DEV usa `ERP_AMBIENTE=dev`, que mostra a faixa “AMBIENTE DEV” em todas as 
 
 ## Deploy no Render
 
+Nos serviços do Render, o Start Command é sempre `bash start.sh`. O script fica no repositório, então mudanças na inicialização (como o `preparar_escritorios` do modo multiescritório) chegam pelo código, sem editar o painel. O build continua `pip install -r requirements.txt && python manage.py collectstatic --no-input`.
+
+O arquivo `render.yaml` configura o Web Service Python. No Render, configure `DATABASE_URL` com a connection string pooled do branch do Neon (`Connect` → `Pooled connection`) como variável secreta do serviço; não a salve no repositório nem em arquivos versionados. O Django exige SSL em produção e desativa server-side cursors para compatibilidade com o pooler. O serviço instala `requirements.txt`, coleta os arquivos estáticos com WhiteNoise, executa as migrations, atualiza os grupos de acesso e tenta o bootstrap único das contas ao iniciar, e então inicia o Gunicorn.
+
 O arquivo `render.yaml` configura o Web Service Python. No Render, configure `DATABASE_URL` com a connection string **direta** do branch do Neon (`Connect`, com `Connection pooling` desligado) como variável secreta do serviço; não a salve no repositório nem em arquivos versionados. O pooler do Neon não preserva o schema de cada escritório entre transações, então o sistema troca automaticamente um host `-pooler` pelo host direto. O Django exige SSL em produção. Ao iniciar, o serviço roda `preparar_escritorios` (migrations de todos os escritórios, grupos de acesso e bootstrap único das contas do escritório inicial) e então inicia o Gunicorn.
 
 O Render gera `SECRET_KEY`. A configuração define `DEBUG=False` e redirecionamento HTTPS. O host externo é permitido via `RENDER_EXTERNAL_HOSTNAME`. Após conectar o repositório no Render, cada deploy executa as migrations de todos os escritórios no banco Neon antes de iniciar o serviço. Não publique arquivos `.env` ou credenciais; mantenha as variáveis secretas na configuração do ambiente do Render.

@@ -6,7 +6,7 @@ services:
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt && python manage.py collectstatic --no-input
-    startCommand: python manage.py preparar_escritorios && gunicorn erp_vity_adv.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --threads 4 --timeout 300
+    startCommand: bash start.sh
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.8
@@ -40,7 +40,7 @@ services:
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt && python manage.py collectstatic --no-input
-    startCommand: python manage.py preparar_escritorios && gunicorn erp_vity_adv.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --threads 4 --timeout 300
+    startCommand: bash start.sh
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.8
