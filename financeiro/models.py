@@ -1,3 +1,6 @@
+from datetime import timedelta
+from decimal import ROUND_HALF_UP, Decimal
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -200,6 +203,14 @@ class ContaPagar(models.Model):
     )
     codigo_barras = models.CharField("Código de barras / chave Pix", max_length=255, blank=True)
     observacoes = models.TextField("Observações", blank=True)
+    comissao = models.ForeignKey(
+        "ComissaoParceiro", on_delete=models.SET_NULL, null=True, blank=True, related_name="contas_pagar",
+        editable=False, verbose_name="Comissão de origem",
+    )
+    conta_receber_origem = models.ForeignKey(
+        ContaReceber, on_delete=models.SET_NULL, null=True, blank=True, related_name="comissoes_geradas",
+        editable=False, verbose_name="Recebimento que gerou a comissão",
+    )
     criado_por = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
         related_name="contas_pagar_criadas", editable=False,
@@ -234,6 +245,118 @@ class ContaPagar(models.Model):
     @property
     def valor_efetivo(self):
         return self.valor_pago if self.valor_pago is not None else self.valor
+
+
+class ComissaoParceiro(models.Model):
+    """Comissão de um parceiro/associado sobre uma venda (pedido de venda / contrato).
+
+    Quando uma parcela da venda é marcada como paga em Contas a receber, o ERP cria a conta a pagar
+    da comissão do parceiro, conforme a regra escolhida.
+    """
+
+    class Base(models.TextChoices):
+        ENTRADA = "entrada", "Só na entrada"
+        ENTRADA_PARCELAS = "entrada_parcelas", "Entrada + parcelas"
+        PARCELAS = "parcelas", "A partir da primeira parcela (sem a entrada)"
+
+    pedido_venda = models.ForeignKey(
+        PedidoVenda, on_delete=models.CASCADE, related_name="comissoes", verbose_name="Venda (pedido)"
+    )
+    parceiro = models.ForeignKey(
+        "juridico.Advogado", on_delete=models.PROTECT, related_name="comissoes", verbose_name="Parceiro / associado"
+    )
+    percentual = models.DecimalField("Comissão (%)", max_digits=5, decimal_places=2)
+    base = models.CharField("Paga sobre", max_length=20, choices=Base.choices, default=Base.ENTRADA_PARCELAS)
+    dias_para_pagar = models.PositiveSmallIntegerField(
+        "Prazo para pagar (dias)", default=0, help_text="Dias após o recebimento do cliente para pagar o parceiro."
+    )
+    ativa = models.BooleanField("Ativa", default=True)
+    observacoes = models.CharField("Observações", max_length=255, blank=True)
+    criado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-criado_em", "-pk"]
+        verbose_name = "Comissão de parceiro"
+        verbose_name_plural = "Comissões de parceiros"
+        constraints = [
+            models.UniqueConstraint(fields=["pedido_venda", "parceiro"], name="comissao_parceiro_unica_por_venda"),
+        ]
+
+    def __str__(self):
+        return f"{self.parceiro.nome} — {self.percentual}% ({self.get_base_display()})"
+
+    def clean(self):
+        if self.percentual is not None and not (0 < self.percentual <= 100):
+            raise ValidationError({"percentual": "Informe um percentual entre 0 e 100."})
+
+    @property
+    def cliente(self):
+        return self.pedido_venda.proposta.conta
+
+    def entrada(self):
+        return self.pedido_venda.contas_receber.order_by("data_vencimento", "pk").first()
+
+    def aplica_a(self, conta_receber):
+        if conta_receber.pedido_venda_id != self.pedido_venda_id:
+            return False
+        eh_entrada = self.entrada() == conta_receber
+        if self.base == self.Base.ENTRADA:
+            return eh_entrada
+        if self.base == self.Base.PARCELAS:
+            return not eh_entrada
+        return True
+
+    def valor_sobre(self, valor):
+        return (Decimal(valor) * self.percentual / Decimal(100)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+    @property
+    def total_gerado(self):
+        return sum((c.valor for c in self.contas_pagar.exclude(status="cancelado")), Decimal(0))
+
+
+def gerar_comissoes(conta_receber):
+    """Cria (ou cancela) as contas a pagar de comissão ligadas a uma parcela recebida. Idempotente."""
+    pago = conta_receber.status_pagamento == ContaReceber.StatusPagamento.PAGO
+    existentes = {c.comissao_id: c for c in ContaPagar.objects.filter(conta_receber_origem=conta_receber)}
+    if not pago:
+        for conta in existentes.values():
+            if conta.status == ContaPagar.Status.A_PAGAR:
+                conta.status = ContaPagar.Status.CANCELADO
+                conta.observacoes = (conta.observacoes + "\nCancelada: a parcela do cliente voltou para em aberto.").strip()
+                conta.save(update_fields=["status", "observacoes", "atualizado_em"])
+        return []
+    criadas = []
+    hoje = timezone.localdate()
+    comissoes = ComissaoParceiro.objects.filter(pedido_venda=conta_receber.pedido_venda, ativa=True).select_related("parceiro")
+    for comissao in comissoes:
+        if not comissao.aplica_a(conta_receber):
+            continue
+        atual = existentes.get(comissao.pk)
+        if atual:
+            if atual.status == ContaPagar.Status.CANCELADO:
+                atual.status = ContaPagar.Status.A_PAGAR
+                atual.save(update_fields=["status", "atualizado_em"])
+            continue
+        parceiro = comissao.parceiro
+        criadas.append(
+            ContaPagar.objects.create(
+                descricao=f"Comissão {comissao.percentual}% — {conta_receber.conta.nome}"[:255],
+                favorecido=(parceiro.titular_conta or parceiro.nome)[:255],
+                categoria=ContaPagar.Categoria.PARCEIROS,
+                valor=comissao.valor_sobre(conta_receber.valor_parcela),
+                data_vencimento=hoje + timedelta(days=comissao.dias_para_pagar),
+                forma_pagamento=ContaPagar.FormaPagamento.PIX if parceiro.chave_pix else ContaPagar.FormaPagamento.TRANSFERENCIA,
+                codigo_barras=parceiro.chave_pix[:255],
+                cliente=conta_receber.conta,
+                observacoes=(
+                    f"Gerada automaticamente: parcela de R$ {conta_receber.valor_parcela} com vencimento "
+                    f"{conta_receber.data_vencimento:%d/%m/%Y} recebida. {parceiro.dados_bancarios}"
+                ).strip(),
+                comissao=comissao,
+                conta_receber_origem=conta_receber,
+            )
+        )
+    return criadas
 
 
 class TipoLancamento(models.TextChoices):

@@ -101,10 +101,89 @@ def advogado_buscar_djen(request, pk):
                 f"{resumo['processos']} processo(s) encontrados em {resumo['publicacoes']} publicação(ões): "
                 f"{resumo['vinculados']} já estavam no ERP e foram vinculados, {resumo['novos']} ainda não cadastrados."
             )
+            if resumo.get("parceiros"):
+                texto += f" {resumo['parceiros']} vínculo(s) de parceiros/associados citados nas mesmas publicações."
             messages.success(request, texto)
             if resumo.get("incompleto"):
                 messages.warning(request, "Havia mais publicações do que o limite de uma busca. Busque com um período menor.")
     return redirect("advogado-detalhe", pk=advogado.pk)
+
+
+def _link_parceiro(outro):
+    params = {"nome": outro.get("nome", ""), "oab_numero": outro.get("oab_numero", ""),
+              "oab_uf": outro.get("oab_uf", ""), "tipo": Advogado.Tipo.PARCEIRO}
+    return f"{reverse('record-create', args=['advogados'])}?{urlencode(params)}"
+
+
+@login_required
+def encontrado_consulta(request, pk):
+    """Consulta salva de um processo achado no DJEN: dados, publicações na íntegra e advogados citados."""
+    _require(request, "juridico.view_advogado")
+    encontrado = get_object_or_404(ProcessoEncontrado.objects.select_related("processo"), pk=pk)
+    advogados = list(encontrado.advogados.all())
+    cadastrados = {(a.oab_numero, a.oab_uf): a for a in Advogado.objects.all()}
+    outros = []
+    for outro in encontrado.outros_advogados or []:
+        if not isinstance(outro, dict):
+            continue
+        item = dict(outro)
+        item["cadastrado"] = cadastrados.get((outro.get("oab_numero"), outro.get("oab_uf")))
+        item["link_cadastro"] = _link_parceiro(outro)
+        outros.append(item)
+    voltar = request.GET.get("advogado", "")
+    advogado_origem = next((a for a in advogados if str(a.pk) == voltar), advogados[0] if advogados else None)
+    return render(
+        request,
+        "core/djen_consulta.html",
+        {
+            "page_title": encontrado.numero_cnj,
+            "active_module": "advogados",
+            "encontrado": encontrado,
+            "publicacoes": encontrado.publicacoes.all(),
+            "advogados": advogados,
+            "outros": outros,
+            "advogado_origem": advogado_origem,
+            "link_cadastro": (
+                _link_cadastro(encontrado, advogado_origem)
+                if advogado_origem and not encontrado.processo_id else ""
+            ),
+            "can_add_processo": request.user.has_perm("juridico.add_processo"),
+            "can_add_advogado": request.user.has_perm("juridico.add_advogado"),
+        },
+    )
+
+
+@login_required
+def djen_consultas(request):
+    """Todos os processos já encontrados no DJEN, com busca por número, parte ou tribunal."""
+    _require(request, "juridico.view_advogado")
+    busca = (request.GET.get("q") or "").strip()[:100]
+    situacao = request.GET.get("situacao", "")
+    itens = ProcessoEncontrado.objects.prefetch_related("advogados").select_related("processo")
+    if busca:
+        from django.db.models import Q
+
+        itens = itens.filter(
+            Q(numero_cnj__icontains=busca) | Q(polo_ativo__icontains=busca) | Q(polo_passivo__icontains=busca)
+            | Q(tribunal__icontains=busca) | Q(classe__icontains=busca)
+        )
+    if situacao in ProcessoEncontrado.Situacao.values:
+        itens = itens.filter(situacao=situacao)
+    from django.core.paginator import Paginator
+
+    page_obj = Paginator(itens, 30).get_page(request.GET.get("page"))
+    return render(
+        request,
+        "core/djen_consultas.html",
+        {
+            "page_title": "Processos encontrados no DJEN",
+            "active_module": "advogados",
+            "page_obj": page_obj,
+            "busca": busca,
+            "situacao": situacao,
+            "situacoes": ProcessoEncontrado.Situacao.choices,
+        },
+    )
 
 
 @login_required

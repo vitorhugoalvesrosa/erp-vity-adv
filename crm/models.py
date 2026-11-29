@@ -77,6 +77,32 @@ class Conta(models.Model):
         return self.nome
 
 
+ANEXO_TAMANHO_MAXIMO = 10 * 1024 * 1024  # 10 MB por arquivo
+
+
+class AnexoCliente(models.Model):
+    """Arquivo do cliente (RG, comprovante, contrato assinado…). Guardado no banco: o disco do Render é apagado a cada deploy."""
+
+    conta = models.ForeignKey(Conta, on_delete=models.CASCADE, related_name="anexos", verbose_name="Cliente")
+    nome_arquivo = models.CharField("Arquivo", max_length=255)
+    descricao = models.CharField("Descrição", max_length=255, blank=True, help_text="Ex.: RG, comprovante de residência.")
+    content_type = models.CharField(max_length=100, default="application/octet-stream")
+    tamanho = models.PositiveIntegerField(default=0)
+    conteudo = models.BinaryField(editable=False)
+    enviado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="anexos_enviados"
+    )
+    enviado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-enviado_em", "-pk"]
+        verbose_name = "Anexo do cliente"
+        verbose_name_plural = "Anexos dos clientes"
+
+    def __str__(self):
+        return self.descricao or self.nome_arquivo
+
+
 class Proposta(models.Model):
     class CondicaoPagamento(models.TextChoices):
         A_VISTA = "a_vista", "À vista"

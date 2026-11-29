@@ -51,6 +51,16 @@
         </article>
 
         <article class="panel admin-card">
+            <span class="admin-card-icon tone-blue"><svg class="icon" aria-hidden="true"><use href="#icon-help"></use></svg></span>
+            <h2>Suporte</h2>
+            <p>Responda os chamados de atendimento humano e escreva artigos para a base de conhecimento da vity.IA.</p>
+            <div class="admin-card-links">
+                <a class="text-link" href="{% url 'ajuda-chamados' %}">Chamados</a>
+                <a class="text-link" href="{% url 'record-list' module='base-conhecimento' %}">Base de conhecimento</a>
+            </div>
+        </article>
+
+        <article class="panel admin-card">
             <span class="admin-card-icon tone-amber"><svg class="icon" aria-hidden="true"><use href="#icon-clients"></use></svg></span>
             <h2>CRM e vendas</h2>
             <p>Administre contas, clientes e propostas comerciais.</p>

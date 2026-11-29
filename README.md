@@ -58,6 +58,15 @@ O link **Esqueci minha senha** na tela de login envia um link de uso único para
 - `gerente`: acesso de leitura e escrita aos módulos do ERP e à API, sem acesso ao Django Admin.
 - `operador`: somente leitura nos módulos de CRM, produtos e financeiro, sem permissões de escrita ou gestão de usuários.
 
+Perfis do escritório (grupos em Administração → Grupos e permissões; atribua ao usuário no Django Admin), definidos em `core/access_control.py`:
+
+| Perfil | Pode |
+| --- | --- |
+| Recepcionista | clientes e CRM (sem excluir), atendimentos, audiências e tarefas; vê processos; não vê financeiro nem honorários |
+| Diretor comercial | CRM, produtos e financeiro completos (inclusive comissões); vê o jurídico |
+| Assistente jurídica | jurídico e clientes (sem excluir); vê contas a receber |
+| Advogado associado | jurídico (sem excluir), edita clientes, vê as comissões |
+
 O deploy atualiza os grupos e suas permissões após aplicar as migrations.
 
 ## Aplicações
@@ -173,11 +182,17 @@ A **vity.IA**, chatbot no canto inferior direito de todas as telas, responde as 
 - Sem IA, a busca por palavras (sem diferenciar acentos) devolve os artigos mais próximos.
 - Cada usuário vê só os artigos das telas a que tem acesso. O limite é de 30 perguntas a cada 10 minutos por usuário.
 - Ao criar ou mudar uma tela, atualize o artigo correspondente em `core/support.py`. Um teste confere se todos os links dos artigos existem.
+- **Base de conhecimento do escritório**: o administrador escreve artigos próprios em Administração → Suporte → Base de conhecimento; eles entram na busca e nas respostas da vity.IA.
+- **Atendimento humano**: abaixo de cada resposta, “Não resolveu? Falar com um atendente” abre um chamado com a conversa e avisa os superusuários por e-mail. O usuário acompanha em `/ajuda/chamados/`; o administrador responde e muda o status ali.
 
 ## Peças, kanban, timesheet e atendimentos
 
 - **Peças com IA** (`/pecas/`): petição inicial cível, reclamação trabalhista, contestação, réplica, especificação de provas, apelação, embargos de declaração, agravo de instrumento e outras. A minuta usa os fatos informados e os dados do processo vinculado, deixa marcadores como `[NOME DO AUTOR]` onde faltar informação, pode ser editada e baixada em `.docx` (Times New Roman 12, justificado, espaçamento 1,5).
-- **Quadro de tarefas** (`/tarefas/quadro/`): colunas A fazer, Fazendo e Concluída, com arrastar e soltar e filtro Minhas/Todas.
+- **Quadro de tarefas** (`/tarefas/quadro/`): arrastar e soltar e filtro Minhas/Todas. As colunas são personalizáveis em “Personalizar colunas” (nome, cor, ordem, status); “Restaurar layout padrão” volta para A fazer, Fazendo, Aguardando cliente/tribunal e Concluída.
+- **Agenda** (`/agenda/`): audiências, prazos e tarefas por dia, semana ou mês, com filtro por tipo e “Só os meus”.
+- **Consultas salvas do DJEN**: a busca por OAB guarda a íntegra de cada publicação; o número do processo abre a consulta dentro do ERP (`/app/djen/encontrados/`). Outros advogados citados nas mesmas publicações ficam listados; os já cadastrados como parceiros/associados são vinculados ao processo automaticamente.
+- **Comissões de parceiros** (`/app/comissoes/`): percentual sobre a venda, pago só na entrada, entrada + parcelas ou a partir da primeira parcela. Ao marcar a parcela do cliente como paga, o ERP cria a conta a pagar da comissão (categoria Correspondentes e parceiros) com os dados bancários do parceiro; se a parcela voltar para em aberto, a comissão não paga é cancelada.
+- **Anexos do cliente**: em Clientes → Documentos e anexos, até 10 MB por arquivo, guardados no banco (o disco do Render é apagado a cada deploy).
 - **Timesheet com cronômetro**: o botão "Timesheet" no topo conta o tempo mesmo trocando de página; ao parar, abre o lançamento de horas preenchido (e com o processo, se estiver numa ficha de processo).
 - **Honorários** (fixo, mensal, êxito em %, por hora) e **despesas** por processo, com totais na ficha do processo.
 - **Atendimentos**: registro de conversas com o cliente; "Converter em processo" abre o cadastro preenchido e vincula o atendimento.

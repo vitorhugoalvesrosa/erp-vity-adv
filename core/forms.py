@@ -6,6 +6,7 @@ from django.utils import timezone
 
 from crm.models import Conta, Proposta
 from financeiro.models import (
+    ComissaoParceiro,
     CategoriaFinanceira,
     Contrato,
     ContaPagar,
@@ -14,6 +15,7 @@ from financeiro.models import (
     PedidoVenda,
 )
 from juridico.models import (
+    ColunaKanban,
     UFS,
     Advogado,
     ModeloDocumento,
@@ -30,6 +32,8 @@ from juridico.models import (
     Timesheet,
 )
 from produtos.models import Produto
+
+from .models import ArtigoAjuda
 
 
 class ERPAuthenticationForm(AuthenticationForm):
@@ -371,7 +375,11 @@ class AdvogadoForm(ERPModelForm):
 
     class Meta:
         model = Advogado
-        fields = ("nome", "oab_numero", "oab_uf", "tipo", "email", "telefone", "usuario", "ativo", "observacoes")
+        fields = (
+            "nome", "oab_numero", "oab_uf", "tipo", "email", "telefone", "usuario", "ativo",
+            "cpf_cnpj", "banco", "agencia", "conta_bancaria", "tipo_conta", "titular_conta", "chave_pix",
+            "observacoes",
+        )
         widgets = {"observacoes": forms.Textarea(attrs={"rows": 3})}
 
     def __init__(self, *args, **kwargs):
@@ -519,6 +527,44 @@ class EmailNoticeForm(forms.Form):
         if "\r" in subject or "\n" in subject:
             raise forms.ValidationError("O assunto deve estar em uma única linha.")
         return subject
+
+
+class ArtigoAjudaForm(ERPModelForm):
+    class Meta:
+        model = ArtigoAjuda
+        fields = ("titulo", "texto", "palavras", "ativo")
+        widgets = {"texto": forms.Textarea(attrs={"rows": 8})}
+
+
+class ColunaKanbanForm(ERPModelForm):
+    class Meta:
+        model = ColunaKanban
+        fields = ("nome", "status", "cor", "ordem", "ativa")
+        widgets = {"cor": forms.TextInput(attrs={"type": "color"})}
+        help_texts = {"ordem": "Colunas com número menor aparecem primeiro (à esquerda)."}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["status"].choices = [
+            (valor, rotulo) for valor, rotulo in self.fields["status"].choices if valor != "cancelada"
+        ]
+
+
+class ComissaoParceiroForm(ERPModelForm):
+    class Meta:
+        model = ComissaoParceiro
+        fields = ("pedido_venda", "parceiro", "percentual", "base", "dias_para_pagar", "ativa", "observacoes")
+        help_texts = {
+            "pedido_venda": "A venda/contrato sobre a qual o parceiro recebe.",
+            "base": "Entrada = a primeira parcela (vencimento mais antigo) da venda em Contas a receber.",
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["pedido_venda"].queryset = PedidoVenda.objects.select_related("proposta__conta")
+        self.fields["parceiro"].queryset = Advogado.objects.filter(ativo=True).order_by("nome")
+        self.fields["parceiro"].label_from_instance = lambda a: f"{a.nome} — {a.get_tipo_display()} ({a.oab})"
+        self.fields["percentual"].widget.attrs.update({"step": "0.01", "min": "0.01", "max": "100"})
 
 
 class CategoriaFinanceiraForm(ERPModelForm):

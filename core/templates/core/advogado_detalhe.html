@@ -11,8 +11,10 @@
                 {% if not advogado.ativo %}<span class="badge badge-neutral">Inativo</span>{% endif %}
                 {% if advogado.email %} · {{ advogado.email }}{% endif %}{% if advogado.telefone %} · {{ advogado.telefone }}{% endif %}
             </p>
+            {% if advogado.dados_bancarios and perms.financeiro.view_comissaoparceiro %}<p class="muted">Dados bancários: {{ advogado.dados_bancarios }}{% if advogado.titular_conta %} · Titular: {{ advogado.titular_conta }}{% endif %}</p>{% endif %}
         </div>
         <div class="page-heading-actions">
+            <a class="button button-secondary" href="{% url 'djen-consultas' %}">Consultas salvas</a>
             {% if perms.juridico.change_advogado %}<a class="button button-secondary" href="{% url 'record-edit' module='advogados' pk=advogado.pk %}">Editar</a>{% endif %}
             <a class="button button-secondary" href="{% url 'record-list' module='advogados' %}">Voltar</a>
         </div>
@@ -58,10 +60,10 @@
                     <tbody>
                         {% for item in novos %}
                             <tr>
-                                <td class="num" data-label="Número CNJ">{{ item.numero_cnj }}{% if item.classe %}<small class="cell-sub">{{ item.classe }}</small>{% endif %}</td>
+                                <td class="num" data-label="Número CNJ"><a class="text-link" href="{% url 'encontrado-consulta' pk=item.pk %}?advogado={{ advogado.pk }}" title="Ver a consulta salva no ERP">{{ item.numero_cnj }}</a>{% if item.classe %}<small class="cell-sub">{{ item.classe }}</small>{% endif %}</td>
                                 <td data-label="Tribunal">{{ item.tribunal }}{% if item.orgao %}<small class="cell-sub">{{ item.orgao }}</small>{% endif %}</td>
                                 <td data-label="Partes">{% if item.polo_ativo %}<span class="cell-sub">Ativo: {{ item.polo_ativo }}</span>{% endif %}{% if item.polo_passivo %}<span class="cell-sub">Passivo: {{ item.polo_passivo }}</span>{% endif %}{% if not item.polo_ativo and not item.polo_passivo %}—{% endif %}</td>
-                                <td class="num" data-label="Última publicação">{{ item.ultima_publicacao|date:"d/m/Y"|default:"—" }}{% if item.link %}<small class="cell-sub"><a class="text-link" href="{{ item.link }}" target="_blank" rel="noopener noreferrer">Ver publicação</a></small>{% endif %}</td>
+                                <td class="num" data-label="Última publicação">{{ item.ultima_publicacao|date:"d/m/Y"|default:"—" }}<small class="cell-sub"><a class="text-link" href="{% url 'encontrado-consulta' pk=item.pk %}?advogado={{ advogado.pk }}">{{ item.total_publicacoes }} publicaç{{ item.total_publicacoes|pluralize:"ão,ões" }}</a></small></td>
                                 <td class="actions-col adv-acoes">
                                     {% if can_add_processo %}<a class="text-link" href="{{ item.link_cadastro }}">Cadastrar</a>{% endif %}
                                     <form method="post" action="{% url 'encontrado-situacao' pk=item.pk %}">{% csrf_token %}<input type="hidden" name="acao" value="ignorar"><input type="hidden" name="advogado" value="{{ advogado.pk }}"><button class="link-button" type="submit">Ignorar</button></form>

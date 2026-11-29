@@ -85,6 +85,44 @@
         </form>
     </section>
 
+    {% if anexos is not None %}
+        <section class="panel anexos-panel" id="anexos">
+            <div class="panel-header">
+                <div>
+                    <h2>Anexos</h2>
+                    <p>Documentos do cliente (RG, CPF, comprovante de residência, contrato assinado…). Até 10 MB por arquivo.</p>
+                </div>
+            </div>
+            {% if can_add_anexo %}
+                <form class="anexo-form" method="post" enctype="multipart/form-data" action="{% url 'cliente-anexo-enviar' pk=conta.pk %}">
+                    {% csrf_token %}
+                    <input class="form-control" type="file" name="arquivos" multiple required aria-label="Arquivos">
+                    <input class="form-control" type="text" name="descricao" maxlength="255" placeholder="Descrição (opcional), ex.: RG e CPF" aria-label="Descrição">
+                    <button class="button" type="submit"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg> Anexar</button>
+                </form>
+            {% endif %}
+            <ul class="doc-list">
+                {% for anexo in anexos %}
+                    <li class="doc-item">
+                        <span class="doc-info">
+                            <strong>{{ anexo.descricao|default:anexo.nome_arquivo }}</strong>
+                            <small class="muted">{% if anexo.descricao %}{{ anexo.nome_arquivo }} · {% endif %}{{ anexo.tamanho|filesizeformat }} · {{ anexo.enviado_em|date:"d/m/Y H:i" }}{% if anexo.enviado_por %} por {{ anexo.enviado_por.get_full_name|default:anexo.enviado_por.username }}{% endif %}</small>
+                        </span>
+                        <div class="doc-actions">
+                            <a class="button button-secondary" href="{% url 'cliente-anexo-baixar' pk=conta.pk anexo_pk=anexo.pk %}?ver=1" target="_blank" rel="noopener">Abrir</a>
+                            <a class="button button-secondary" href="{% url 'cliente-anexo-baixar' pk=conta.pk anexo_pk=anexo.pk %}">Baixar</a>
+                            {% if can_delete_anexo %}
+                                <form method="post" action="{% url 'cliente-anexo-excluir' pk=conta.pk anexo_pk=anexo.pk %}" onsubmit="return confirm('Excluir este anexo?');">{% csrf_token %}<button class="link-button text-danger" type="submit">Excluir</button></form>
+                            {% endif %}
+                        </div>
+                    </li>
+                {% empty %}
+                    <li class="muted doc-item">Nenhum anexo ainda.</li>
+                {% endfor %}
+            </ul>
+        </section>
+    {% endif %}
+
     <script>
         (() => {
             const form = document.querySelector("[data-doc-form]");

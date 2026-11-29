@@ -16,7 +16,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from .models import Advogado, Processo, ProcessoEncontrado, somente_digitos
+from .models import Advogado, Processo, ProcessoEncontrado, PublicacaoDJEN, somente_digitos
 
 URL_OFICIAL = "https://comunicaapi.pje.jus.br/api/v1/comunicacao"
 POR_PAGINA = 100
@@ -150,9 +150,30 @@ def agrupar_por_processo(itens):
             continue
         info = processos.setdefault(
             digitos,
-            {"numero_cnj": formatar_cnj(digitos), "total": 0, "ativo": set(), "passivo": set(), "data": None},
+            {
+                "numero_cnj": formatar_cnj(digitos), "total": 0, "ativo": set(), "passivo": set(), "data": None,
+                "publicacoes": [], "advogados": {},
+            },
         )
         info["total"] += 1
+        citados = advogados_citados(item)
+        for adv in citados:
+            info["advogados"].setdefault((adv["oab_numero"], adv["oab_uf"]), adv)
+        djen_id = str(item.get("id") or item.get("hash") or "").strip()[:40]
+        if djen_id:
+            link_item = str(item.get("link") or "")
+            info["publicacoes"].append(
+                {
+                    "djen_id": djen_id,
+                    "data": _data(item.get("data_disponibilizacao") or item.get("datadisponibilizacao") or ""),
+                    "tribunal": str(item.get("siglaTribunal") or "")[:30],
+                    "orgao": str(item.get("nomeOrgao") or "")[:255],
+                    "tipo": str(item.get("tipoComunicacao") or item.get("tipoDocumento") or "")[:120],
+                    "texto": str(item.get("texto") or ""),
+                    "link": link_item[:500] if link_item.startswith("https://") else "",
+                    "advogados": "; ".join(f"{a['nome']} (OAB/{a['oab_uf']} {a['oab_numero']})" for a in citados)[:1000],
+                }
+            )
         data = _data(item.get("data_disponibilizacao") or item.get("datadisponibilizacao") or "")
         if data and (info["data"] is None or data >= info["data"]):
             info["data"] = data
@@ -172,6 +193,21 @@ def agrupar_por_processo(itens):
     return processos
 
 
+def advogados_citados(item):
+    """Advogados intimados na publicação: [{nome, oab_numero, oab_uf}]."""
+    citados = []
+    for registro in item.get("destinatarioadvogados") or []:
+        if not isinstance(registro, dict):
+            continue
+        adv = registro.get("advogado") if isinstance(registro.get("advogado"), dict) else registro
+        numero = somente_digitos(adv.get("numero_oab") or adv.get("numeroOab")).lstrip("0")
+        uf = str(adv.get("uf_oab") or adv.get("ufOab") or "").upper()[:2]
+        nome = str(adv.get("nome") or "").strip()[:255]
+        if numero and uf and nome:
+            citados.append({"nome": nome, "oab_numero": numero[:10], "oab_uf": uf})
+    return citados
+
+
 def _juntar(nomes):
     return ", ".join(sorted(nomes))[:500]
 
@@ -188,7 +224,10 @@ def sincronizar_advogado(advogado: Advogado, dias=365, espera=time.sleep):
 
     encontrados = agrupar_por_processo(itens)
     existentes = {somente_digitos(p.numero_cnj): p for p in Processo.objects.only("pk", "numero_cnj")}
-    resumo = {"publicacoes": len(itens), "processos": len(encontrados), "vinculados": 0, "novos": 0}
+    cadastrados = {(a.oab_numero, a.oab_uf): a for a in Advogado.objects.filter(ativo=True)}
+    resumo = {
+        "publicacoes": len(itens), "processos": len(encontrados), "vinculados": 0, "novos": 0, "parceiros": 0,
+    }
     with transaction.atomic():
         for digitos, info in encontrados.items():
             registro, _ = ProcessoEncontrado.objects.get_or_create(numero_cnj=info["numero_cnj"])
@@ -200,9 +239,18 @@ def sincronizar_advogado(advogado: Advogado, dias=365, espera=time.sleep):
             registro.ultima_publicacao = info["data"]
             registro.total_publicacoes = info["total"]
             registro.link = info.get("link", "")
+            outros = {
+                (o["oab_numero"], o["oab_uf"]): o for o in registro.outros_advogados or [] if isinstance(o, dict)
+            }
+            for chave, adv in info["advogados"].items():
+                if chave != (advogado.oab_numero, advogado.oab_uf):
+                    outros[chave] = adv
+            registro.outros_advogados = sorted(outros.values(), key=lambda o: o["nome"])
+            # Parceiros e associados já cadastrados que aparecem na mesma publicação também ficam ligados.
+            parceiros = [cadastrados[chave] for chave in outros if chave in cadastrados]
             processo = existentes.get(digitos)
             if processo:
-                processo.advogados.add(advogado)
+                processo.advogados.add(advogado, *parceiros)
                 registro.processo = processo
                 registro.situacao = ProcessoEncontrado.Situacao.VINCULADO
                 resumo["vinculados"] += 1
@@ -210,7 +258,12 @@ def sincronizar_advogado(advogado: Advogado, dias=365, espera=time.sleep):
                 registro.situacao = ProcessoEncontrado.Situacao.NOVO
                 resumo["novos"] += 1
             registro.save()
-            registro.advogados.add(advogado)
+            registro.advogados.add(advogado, *parceiros)
+            resumo["parceiros"] += len(parceiros)
+            for pub in info["publicacoes"]:
+                PublicacaoDJEN.objects.update_or_create(
+                    djen_id=pub["djen_id"], defaults={**pub, "encontrado": registro}
+                )
     mensagem = f"{resumo['processos']} processo(s) em {resumo['publicacoes']} publicação(ões)"
     if total and total > len(itens):
         mensagem += f" — lidas {len(itens)} de {total}; busque de novo com período menor"

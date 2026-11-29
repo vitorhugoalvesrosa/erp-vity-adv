@@ -26,10 +26,11 @@ from reportlab.lib.units import mm
 from reportlab.platypus import Image, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from crm.models import Conta, Proposta
-from financeiro.models import CategoriaFinanceira, Contrato, ContaPagar, ContaReceber, Lancamento, PedidoVenda
+from financeiro.models import CategoriaFinanceira, ComissaoParceiro, Contrato, ContaPagar, ContaReceber, Lancamento, PedidoVenda
 from juridico.models import (
     Advogado,
     Atendimento,
+    ColunaKanban,
     Audiencia,
     Despesa,
     Honorario,
@@ -47,10 +48,13 @@ from .email_config import get_smtp_settings
 from .configuration_forms import CompanyVisualIdentityForm
 from .forms import (
     AdvogadoForm,
+    ArtigoAjudaForm,
     AtendimentoForm,
     AudienciaForm,
     ContaForm,
     CategoriaFinanceiraForm,
+    ColunaKanbanForm,
+    ComissaoParceiroForm,
     ContaPagarForm,
     ContaReceberForm,
     ContratoForm,
@@ -70,7 +74,7 @@ from .forms import (
     TarefaForm,
     TimesheetForm,
 )
-from .models import CompanyProfile
+from .models import ArtigoAjuda, CompanyProfile
 
 
 SECTION_LABELS = {
@@ -100,6 +104,12 @@ BOOLEAN_LABELS = {
     "faturado": ("Faturado", "A faturar", "success", "warning"),
     "ativa": ("Ativa", "Inativa", "success", "neutral"),
 }
+
+
+MESES = (
+    "janeiro", "fevereiro", "março", "abril", "maio", "junho",
+    "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
+)
 
 
 def _tone_for(value):
@@ -142,6 +152,38 @@ MODULES = {
             ("ativo", "Situação", "boolean"),
         ],
         "search": ("nome", "titulo", "corpo"),
+        "select_related": (),
+    },
+    "base-conhecimento": {
+        "title": "Base de conhecimento",
+        "singular": "artigo",
+        "app": "core",
+        "section": "Suporte",
+        "model": ArtigoAjuda,
+        "form": ArtigoAjudaForm,
+        "columns": [
+            ("titulo", "Artigo", "text"),
+            ("palavras", "Palavras-chave", "text"),
+            ("ativo", "Situação", "boolean"),
+        ],
+        "search": ("titulo", "texto", "palavras"),
+        "select_related": (),
+    },
+    "colunas-kanban": {
+        "title": "Colunas do quadro de tarefas",
+        "singular": "coluna",
+        "feminine": True,
+        "app": "juridico",
+        "model": ColunaKanban,
+        "form": ColunaKanbanForm,
+        "columns": [
+            ("ordem", "Ordem", "text"),
+            ("nome", "Coluna", "text"),
+            ("status", "Status das tarefas", "choice"),
+            ("cor", "Cor", "text"),
+            ("ativa", "Situação", "boolean"),
+        ],
+        "search": ("nome",),
         "select_related": (),
     },
     "processos": {
@@ -448,6 +490,24 @@ MODULES = {
         "search": ("descricao", "categoria__nome", "observacoes"),
         "select_related": ("categoria",),
     },
+    "comissoes": {
+        "title": "Comissões de parceiros",
+        "singular": "comissão",
+        "feminine": True,
+        "app": "financeiro",
+        "model": ComissaoParceiro,
+        "form": ComissaoParceiroForm,
+        "columns": [
+            ("parceiro", "Parceiro", "text"),
+            ("cliente", "Cliente", "text"),
+            ("percentual", "Comissão (%)", "text"),
+            ("base", "Paga sobre", "choice"),
+            ("total_gerado", "Gerado até agora", "currency"),
+            ("ativa", "Situação", "boolean"),
+        ],
+        "search": ("parceiro__nome", "pedido_venda__proposta__conta__nome"),
+        "select_related": ("parceiro", "pedido_venda__proposta__conta"),
+    },
     "categorias-financeiras": {
         "title": "Categorias financeiras",
         "singular": "categoria",
@@ -562,6 +622,18 @@ def home(request):
 
         no_prazo, qtd_no_prazo = _soma(open_receivables.exclude(pk__in=overdue_receivables.values("pk")))
         atrasado, qtd_atrasado = _soma(overdue_receivables)
+        inicio_mes = timezone.localdate().replace(day=1)
+        proximo_mes = (inicio_mes + timedelta(days=32)).replace(day=1)
+        do_mes, qtd_do_mes = _soma(
+            open_receivables.filter(data_vencimento__gte=inicio_mes, data_vencimento__lt=proximo_mes)
+        )
+        recebido_mes, _ = _soma(
+            ContaReceber.objects.filter(
+                status_pagamento=ContaReceber.StatusPagamento.PAGO,
+                data_vencimento__gte=inicio_mes,
+                data_vencimento__lt=proximo_mes,
+            )
+        )
         recebido, qtd_recebido = _soma(
             ContaReceber.objects.filter(status_pagamento=ContaReceber.StatusPagamento.PAGO)
         )
@@ -572,6 +644,19 @@ def home(request):
                 "note": f"{qtd_no_prazo} parcela{'s' if qtd_no_prazo != 1 else ''} no prazo",
                 "icon": "receivable",
                 "tone": "blue",
+                "kind": "currency",
+                "url": "record-list",
+                "module": "recebiveis",
+            },
+            {
+                "label": "A receber no mês",
+                "value": do_mes,
+                "note": (
+                    f"{qtd_do_mes} parcela{'s' if qtd_do_mes != 1 else ''} em aberto vencendo em "
+                    f"{MESES[inicio_mes.month - 1]} · R$ {recebido_mes:,.2f} já recebido".replace(",", "X").replace(".", ",").replace("X", ".")
+                ),
+                "icon": "calendar",
+                "tone": "violet",
                 "kind": "currency",
                 "url": "record-list",
                 "module": "recebiveis",

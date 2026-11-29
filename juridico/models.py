@@ -24,7 +24,13 @@ def somente_digitos(valor):
 class Advogado(models.Model):
     class Tipo(models.TextChoices):
         PRINCIPAL = "principal", "Advogado principal"
+        ASSOCIADO = "associado", "Associado"
         PARCEIRO = "parceiro", "Parceiro"
+
+    class TipoConta(models.TextChoices):
+        CORRENTE = "corrente", "Conta corrente"
+        POUPANCA = "poupanca", "Poupança"
+        PAGAMENTO = "pagamento", "Conta de pagamento"
 
     nome = models.CharField("Nome", max_length=255)
     oab_numero = models.CharField("Número da OAB", max_length=10, help_text="Só os números, sem a UF.")
@@ -38,6 +44,14 @@ class Advogado(models.Model):
         help_text="Opcional: liga o advogado a um login do ERP.",
     )
     ativo = models.BooleanField("Ativo", default=True)
+    # Dados bancários: usados para pagar comissões de parceiros e associados.
+    cpf_cnpj = models.CharField("CPF/CNPJ", max_length=20, blank=True)
+    banco = models.CharField("Banco", max_length=80, blank=True, help_text="Ex.: 341 - Itaú, 260 - Nubank.")
+    agencia = models.CharField("Agência", max_length=10, blank=True)
+    conta_bancaria = models.CharField("Conta", max_length=20, blank=True)
+    tipo_conta = models.CharField("Tipo de conta", max_length=10, choices=TipoConta.choices, blank=True)
+    titular_conta = models.CharField("Titular da conta", max_length=255, blank=True, help_text="Em branco, o próprio advogado.")
+    chave_pix = models.CharField("Chave Pix", max_length=120, blank=True)
     observacoes = models.TextField("Observações", blank=True)
     ultima_busca_em = models.DateTimeField("Última busca no DJEN", null=True, blank=True, editable=False)
     ultima_busca_mensagem = models.CharField(max_length=255, blank=True, editable=False)
@@ -57,6 +71,17 @@ class Advogado(models.Model):
     @property
     def oab(self):
         return f"OAB/{self.oab_uf} {self.oab_numero}"
+
+    @property
+    def dados_bancarios(self):
+        partes = []
+        if self.banco:
+            partes.append(self.banco)
+        if self.agencia or self.conta_bancaria:
+            partes.append(f"Ag. {self.agencia or '—'} / Conta {self.conta_bancaria or '—'}")
+        if self.chave_pix:
+            partes.append(f"Pix: {self.chave_pix}")
+        return " · ".join(partes)
 
     def clean(self):
         self.oab_numero = somente_digitos(self.oab_numero).lstrip("0")
@@ -215,6 +240,10 @@ class Tarefa(models.Model):
         default=Status.PENDENTE,
     )
     vencimento = models.DateField("Vencimento", null=True, blank=True)
+    coluna = models.ForeignKey(
+        "ColunaKanban", on_delete=models.SET_NULL, null=True, blank=True, related_name="tarefas",
+        verbose_name="Coluna no quadro", help_text="Em branco, a tarefa fica na primeira coluna do seu status.",
+    )
     concluida_em = models.DateTimeField(null=True, blank=True)
     criada_em = models.DateTimeField(auto_now_add=True)
 
@@ -574,6 +603,10 @@ class ProcessoEncontrado(models.Model):
         Processo, on_delete=models.SET_NULL, null=True, blank=True, related_name="encontrados_djen"
     )
     situacao = models.CharField(max_length=20, choices=Situacao.choices, default=Situacao.NOVO)
+    outros_advogados = models.JSONField(
+        "Outros advogados nas publicações", default=list, blank=True,
+        help_text="Lista de {nome, oab_numero, oab_uf} citados junto com a OAB pesquisada.",
+    )
     atualizado_em = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -583,6 +616,75 @@ class ProcessoEncontrado(models.Model):
 
     def __str__(self):
         return self.numero_cnj
+
+
+class PublicacaoDJEN(models.Model):
+    """Íntegra de uma publicação do DJEN, guardada para consulta dentro do ERP."""
+
+    encontrado = models.ForeignKey(
+        ProcessoEncontrado, on_delete=models.CASCADE, related_name="publicacoes", verbose_name="Processo"
+    )
+    djen_id = models.CharField("ID no DJEN", max_length=40, unique=True)
+    data = models.DateField("Disponibilizada em", null=True, blank=True)
+    tribunal = models.CharField("Tribunal", max_length=30, blank=True)
+    orgao = models.CharField("Órgão", max_length=255, blank=True)
+    tipo = models.CharField("Tipo de comunicação", max_length=120, blank=True)
+    texto = models.TextField("Texto", blank=True)
+    link = models.URLField("Link no tribunal", max_length=500, blank=True)
+    advogados = models.CharField("Advogados citados", max_length=1000, blank=True)
+    capturada_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-data", "-pk"]
+        verbose_name = "Publicação do DJEN"
+        verbose_name_plural = "Publicações do DJEN"
+
+    def __str__(self):
+        return f"{self.encontrado.numero_cnj} — {self.data or ''}"
+
+
+class ColunaKanban(models.Model):
+    """Coluna do quadro de tarefas. Cada coluna corresponde a um status da tarefa."""
+
+    nome = models.CharField("Nome da coluna", max_length=60)
+    status = models.CharField(
+        "Status das tarefas nesta coluna", max_length=20, choices=Tarefa.Status.choices,
+        help_text="Ao mover uma tarefa para cá, ela recebe este status.",
+    )
+    cor = models.CharField("Cor", max_length=7, default="#64748b", help_text="Hexadecimal, ex.: #2563eb.")
+    ordem = models.PositiveSmallIntegerField("Ordem", default=0)
+    ativa = models.BooleanField("Ativa", default=True)
+
+    class Meta:
+        ordering = ["ordem", "pk"]
+        verbose_name = "Coluna do quadro"
+        verbose_name_plural = "Colunas do quadro"
+
+    def __str__(self):
+        return self.nome
+
+    def clean(self):
+        cor = (self.cor or "").strip()
+        if len(cor) != 7 or not cor.startswith("#") or any(c not in "0123456789abcdefABCDEF" for c in cor[1:]):
+            raise ValidationError({"cor": "Use o formato #RRGGBB."})
+
+
+LAYOUT_PADRAO_KANBAN = (
+    ("A fazer", Tarefa.Status.PENDENTE, "#64748b"),
+    ("Fazendo", Tarefa.Status.EM_ANDAMENTO, "#2563eb"),
+    ("Aguardando cliente/tribunal", Tarefa.Status.EM_ANDAMENTO, "#d97706"),
+    ("Concluída", Tarefa.Status.CONCLUIDA, "#16a34a"),
+)
+
+
+def aplicar_layout_padrao_kanban():
+    """Substitui as colunas pelas do layout padrão e devolve as tarefas às colunas do seu status."""
+    ColunaKanban.objects.all().delete()
+    colunas = [
+        ColunaKanban.objects.create(nome=nome, status=status, cor=cor, ordem=i)
+        for i, (nome, status, cor) in enumerate(LAYOUT_PADRAO_KANBAN)
+    ]
+    return colunas
 
 
 class ModeloDocumento(models.Model):
