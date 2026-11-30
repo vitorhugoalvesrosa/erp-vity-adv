@@ -56,7 +56,7 @@
                         <strong class="num">{{ pub.data|date:"d/m/Y"|default:"—" }}</strong>
                         {% if pub.tipo %}· {{ pub.tipo }}{% endif %}{% if pub.orgao %} · <span class="muted">{{ pub.orgao }}</span>{% endif %}
                     </summary>
-                    <div class="djen-texto">{{ pub.texto|default:"(Publicação sem texto)"|linebreaksbr }}</div>
+                    <div class="djen-texto">{{ pub.texto|default:"(Publicação sem texto)"|linebreaks }}</div>
                     <p class="muted">
                         {% if pub.advogados %}Advogados: {{ pub.advogados }}.{% endif %}
                         {% if pub.link %}<a class="text-link" href="{{ pub.link }}" target="_blank" rel="noopener noreferrer">Documento no tribunal ↗</a>{% endif %}

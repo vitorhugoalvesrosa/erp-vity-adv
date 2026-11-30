@@ -54,7 +54,7 @@ class DJENSalvaPublicacoesTests(Base):
         self.assertEqual(pub.processo, self.processo)
         self.assertEqual(pub.disponibilizada_em, date(2026, 11, 27))  # sexta
         self.assertEqual(pub.publicada_em, date(2026, 11, 30))  # segunda: 1º dia útil seguinte
-        self.assertEqual(pub.conteudo, "Fica a parte intimada.\nPrazo de 15 dias.")
+        self.assertEqual(pub.conteudo, "Fica a parte intimada.\n\nPrazo de 15 dias.")
         self.assertEqual(pub.titulo, "Intimação · Procedimento Comum Cível")
         self.assertEqual(pub.orgao, "1ª Vara Cível da Capital")
         self.assertIn("OAB/RJ 184436", pub.monitoramento)

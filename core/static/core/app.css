@@ -5792,8 +5792,8 @@ body:has(.wa-composer, .wa-window-closed) .vity-window {
 
 .djen-texto {
     margin: 10px 0;
-    padding: 12px 14px;
-    max-height: 420px;
+    padding: 16px 18px;
+    max-height: 70vh;
     overflow: auto;
     background: var(--surface-2);
     border: 1px solid var(--border);
@@ -5826,94 +5826,6 @@ body:has(.wa-composer, .wa-window-closed) .vity-window {
 .list-notice-actions {
     display: flex;
     flex-wrap: wrap;
-
-/* ---------- Escolha em botões (tipo e modalidade da audiência) ---------- */
-
-.form-label {
-    display: block;
-    margin-bottom: 6px;
-    color: var(--text-2);
-    font-size: 13px;
-    font-weight: 500;
-}
-
-.choice-pills {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-}
-
-.choice-pills .choice-pill {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 14px;
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
-    background: var(--surface);
-    color: var(--text-2);
-    font-size: 14px;
-    cursor: pointer;
-}
-
-.choice-pills .choice-pill:hover {
-    border-color: var(--brand);
-}
-
-.choice-pills .choice-pill input {
-    accent-color: var(--brand);
-    margin: 0;
-}
-
-.choice-pills .choice-pill:has(input:checked) {
-    border-color: var(--brand);
-    background: var(--brand-soft);
-    color: var(--brand-text);
-    font-weight: 600;
-}
-
-.choice-pills .choice-pill:has(input:focus-visible) {
-    box-shadow: 0 0 0 3px var(--ring);
-}
-
-/* ---------- Publicações (fila de triagem) ---------- */
-
-.button-sm {
-    min-height: 30px;
-    padding: 0 10px;
-    font-size: 13px;
-}
-
-.kpi-warning strong {
-    color: var(--warning);
-}
-
-.pub-kpis {
-    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-}
-
-.pub-tabs {
-    flex-wrap: wrap;
-}
-
-.pub-tab-count {
-    display: inline-block;
-    min-width: 20px;
-    margin-left: 4px;
-    padding: 0 6px;
-    border-radius: 999px;
-    background: var(--warning-soft);
-    color: var(--warning);
-    font-size: 12px;
-    font-weight: 600;
-    text-align: center;
-}
-
-.pub-filters {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
     gap: 8px;
     margin-bottom: 16px;
 }
@@ -6107,30 +6019,6 @@ body:has(.wa-composer, .wa-window-closed) .vity-window {
 }
 
 .agenda-mes {
-
-.pub-filters .search-bar {
-    flex: 1 1 260px;
-    margin-bottom: 0;
-}
-
-.pub-filters .form-select {
-    width: auto;
-    max-width: 100%;
-}
-
-.pub-date {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--muted);
-    font-size: 13px;
-}
-
-.pub-date .form-control {
-    width: auto;
-}
-
-.pub-panel {
     padding: 0;
     overflow: hidden;
 }
@@ -6343,6 +6231,125 @@ body:has(.wa-composer, .wa-window-closed) .vity-window {
 
 .juris-links .chip {
     text-decoration: none;
+}
+
+/* ---------- Escolha em botões (tipo e modalidade da audiência) ---------- */
+
+.form-label {
+    display: block;
+    margin-bottom: 6px;
+    color: var(--text-2);
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.choice-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.choice-pills .choice-pill {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text-2);
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.choice-pills .choice-pill:hover {
+    border-color: var(--brand);
+}
+
+.choice-pills .choice-pill input {
+    accent-color: var(--brand);
+    margin: 0;
+}
+
+.choice-pills .choice-pill:has(input:checked) {
+    border-color: var(--brand);
+    background: var(--brand-soft);
+    color: var(--brand-text);
+    font-weight: 600;
+}
+
+.choice-pills .choice-pill:has(input:focus-visible) {
+    box-shadow: 0 0 0 3px var(--ring);
+}
+
+/* ---------- Publicações (fila de triagem) ---------- */
+
+.button-sm {
+    min-height: 30px;
+    padding: 0 10px;
+    font-size: 13px;
+}
+
+.kpi-warning strong {
+    color: var(--warning);
+}
+
+.pub-kpis {
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+
+.pub-tabs {
+    flex-wrap: wrap;
+}
+
+.pub-tab-count {
+    display: inline-block;
+    min-width: 20px;
+    margin-left: 4px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--warning-soft);
+    color: var(--warning);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+}
+
+.pub-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 16px;
+}
+
+.pub-filters .search-bar {
+    flex: 1 1 260px;
+    margin-bottom: 0;
+}
+
+.pub-filters .form-select {
+    width: auto;
+    max-width: 100%;
+}
+
+.pub-date {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.pub-date .form-control {
+    width: auto;
+}
+
+.pub-panel {
+    padding: 0;
+    overflow: hidden;
+}
 
 .pub-toolbar {
     display: flex;
@@ -6562,50 +6569,120 @@ body:has(.wa-composer, .wa-window-closed) .vity-window {
 /* ---------- Processos (ERP + DJEN, com pesquisa) ---------- */
 
 .notice.proc-notice {
-    margin: 0 0 16px;
+    margin: 0 0 12px;
 }
 
-.proc-kpi-data {
-    font-size: 18px;
-}
-
-.proc-search {
-    display: grid;
-    gap: 12px;
-    margin-bottom: 16px;
-    padding: 16px;
-}
-
-.proc-search-main {
+/* Barra fina "Buscar no DJEN" */
+.proc-djen {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    align-items: center;
+    gap: 8px 10px;
+    margin-bottom: 12px;
+    padding: 10px 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface-2);
 }
 
-.proc-search-main .search-bar {
+.proc-djen-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.proc-djen .form-select {
+    width: auto;
+    min-width: 0;
+    max-width: 280px;
+    min-height: 34px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+}
+
+.proc-djen .button {
+    min-height: 34px;
+}
+
+.proc-djen-status {
+    margin-left: auto;
+    font-size: 13px;
+}
+
+/* Pesquisa e filtros numa linha */
+.proc-search {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 16px;
+}
+
+.proc-search .search-bar {
     flex: 1 1 320px;
     max-width: none;
     margin-bottom: 0;
 }
 
-.proc-search-filters {
+.proc-search .form-select {
+    flex: 0 1 190px;
+    width: auto;
+    min-width: 0;
+}
+
+/* Abas com contagem */
+.proc-tabs {
     display: flex;
     flex-wrap: wrap;
-    align-items: flex-end;
-    gap: 12px;
-}
-
-.proc-search-filters label {
-    display: grid;
     gap: 4px;
-    min-width: 0;
-    color: var(--muted);
-    font-size: 13px;
+    margin-bottom: -1px;
+    border-bottom: 1px solid var(--border);
 }
 
-.proc-search-filters .form-select {
-    min-width: 180px;
-    max-width: 100%;
+.proc-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    border-bottom: 2px solid transparent;
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 500;
+}
+
+.proc-tab:hover {
+    color: var(--text);
+}
+
+.proc-tab.is-active {
+    border-bottom-color: var(--brand);
+    color: var(--text);
+    font-weight: 600;
+}
+
+.proc-tab-count {
+    min-width: 22px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--neutral-soft);
+    color: var(--text-2);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+}
+
+.proc-tab-count.is-warning {
+    background: var(--warning-soft);
+    color: var(--warning);
+}
+
+.proc-tabs + .panel {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
 }
 
 .proc-count {
@@ -6618,31 +6695,22 @@ body:has(.wa-composer, .wa-window-closed) .vity-window {
     display: inline;
 }
 
-.proc-djen {
-    display: grid;
-    gap: 12px;
-    margin-bottom: 16px;
-    padding: 16px;
+@media (max-width: 760px) {
+    .proc-djen .form-select,
+    .proc-search .form-select {
+        flex: 1 1 100%;
+        max-width: none;
+    }
+
+    .proc-djen-status {
+        margin-left: 0;
+    }
 }
 
-.proc-djen-text h2 {
-    margin: 0 0 4px;
-    font-size: 16px;
+.djen-texto p {
+    margin: 0 0 10px;
 }
 
-.proc-djen-text p {
-    margin: 0 0 4px;
-    color: var(--text-2);
-    font-size: 13px;
-}
-
-.proc-djen-form {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-}
-
-.proc-djen-form .form-select {
-    width: auto;
-    max-width: 100%;
+.djen-texto p:last-child {
+    margin-bottom: 0;
 }

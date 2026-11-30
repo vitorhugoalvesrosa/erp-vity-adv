@@ -6,7 +6,7 @@
         <div>
             <p class="eyebrow">Jurídico · Processos</p>
             <h1>Processos</h1>
-            <p>Os processos do escritório e os encontrados no DJEN pelas OABs dos advogados cadastrados. {% if busca_automatica %}A lista se atualiza sozinha: ao cadastrar uma OAB e uma vez por dia.{% endif %}</p>
+            <p>Os processos do escritório e os encontrados no DJEN pelas OABs dos advogados cadastrados.</p>
         </div>
         <div class="page-heading-actions">
             {% if can_add_advogado %}<a class="button button-secondary" href="{% url 'record-create' module='advogados' %}">Cadastrar OAB de advogado</a>{% endif %}
@@ -14,90 +14,68 @@
         </div>
     </header>
 
-    {% if buscando %}
-        <div class="notice notice-info proc-notice" role="status">
-            <strong>Buscando no DJEN:</strong>
-            {% for adv in buscando %}{{ adv.nome }} ({{ adv.oab }}){% if not forloop.last %}, {% endif %}{% endfor %}.
-            Os processos encontrados aparecem aqui em alguns minutos. <a class="text-link" href="{{ voltar }}">Atualizar</a>
-        </div>
-    {% endif %}
-
     {% if can_search %}
-        <section class="panel proc-djen">
-            <div class="proc-djen-text">
-                <h2>Buscar no DJEN</h2>
-                <p>Traz para esta tela os processos em que as OABs dos advogados cadastrados aparecem no Diário de Justiça Eletrônico Nacional. Os que já estão no ERP são vinculados ao advogado.</p>
-                {% if advogado_filtrado %}
-                    <p class="muted">{{ advogado_filtrado.nome }} ({{ advogado_filtrado.oab }}): {% if advogado_filtrado.ultima_busca_em %}última busca em {{ advogado_filtrado.ultima_busca_em|date:"d/m/Y H:i" }} — {{ advogado_filtrado.ultima_busca_mensagem }}{% else %}ainda não buscado{% endif %}.</p>
-                {% endif %}
+        <form class="proc-djen" method="post" action="{% url 'processos-buscar-djen' %}" data-ai-form>
+            {% csrf_token %}
+            <span class="proc-djen-label"><svg class="icon" aria-hidden="true"><use href="#icon-radar"></use></svg> Buscar no DJEN</span>
+            <select class="form-select" name="advogado" aria-label="Advogado para buscar no DJEN">
+                <option value="">Todos os advogados</option>
+                {% for adv in advogados %}{% if adv.ativo %}<option value="{{ adv.pk }}" {% if advogado_id == adv.pk|stringformat:"s" %}selected{% endif %}>{{ adv.nome|truncatechars:32 }} · {{ adv.oab }}</option>{% endif %}{% endfor %}
+            </select>
+            <select class="form-select" name="dias" aria-label="Período">
+                {% for dias, rotulo in periodos %}<option value="{{ dias }}"{% if dias == 365 %} selected{% endif %}>{{ rotulo }}</option>{% endfor %}
+            </select>
+            <button class="button button-secondary" type="submit" data-loading-text="Buscando…">Buscar</button>
+            <span class="proc-djen-status muted">
+                {% if buscando %}<strong>Buscando agora…</strong> <a class="text-link" href="{{ voltar }}">atualizar</a>
+                {% elif advogado_filtrado and advogado_filtrado.ultima_busca_em %}Última busca de {{ advogado_filtrado.nome|truncatechars:24 }}: {{ advogado_filtrado.ultima_busca_em|date:"d/m H:i" }}
+                {% elif ultima_busca %}Última busca: {{ ultima_busca|date:"d/m H:i" }}{% if busca_automatica %} · atualiza sozinha 1× por dia{% endif %}
+                {% else %}Ainda não buscado{% endif %}
+            </span>
+        </form>
+        {% if not proxy_configurado %}
+            <div class="notice notice-warning proc-notice" role="note">
+                <strong>Ponto de acesso no Brasil não configurado.</strong>
+                O DJEN só aceita conexões do Brasil: configure em {% if user.is_superuser %}<a class="text-link" href="{% url 'integracao-api' servico='djen' %}">Administração → Integrações e APIs → DJEN</a>{% else %}Administração → Integrações e APIs → DJEN (peça ao administrador){% endif %}.
             </div>
-            <form class="proc-djen-form" method="post" action="{% url 'processos-buscar-djen' %}" data-ai-form>
-                {% csrf_token %}
-                <select class="form-select" name="advogado" aria-label="Advogado">
-                    <option value="">Todos os advogados ativos</option>
-                    {% for adv in advogados %}{% if adv.ativo %}<option value="{{ adv.pk }}" {% if advogado_id == adv.pk|stringformat:"s" %}selected{% endif %}>{{ adv.nome }} · {{ adv.oab }}</option>{% endif %}{% endfor %}
-                </select>
-                <select class="form-select" name="dias" aria-label="Período">
-                    {% for dias, rotulo in periodos %}<option value="{{ dias }}"{% if dias == 365 %} selected{% endif %}>{{ rotulo }}</option>{% endfor %}
-                </select>
-                <button class="button" type="submit" data-loading-text="Buscando no DJEN…"><svg class="icon" aria-hidden="true"><use href="#icon-search"></use></svg> Buscar no DJEN</button>
-            </form>
-            {% if not proxy_configurado %}
-                <div class="notice notice-warning proc-notice" role="note">
-                    <strong>Ponto de acesso no Brasil não configurado.</strong>
-                    O DJEN só aceita conexões do Brasil e o ERP roda fora do país: configure em {% if user.is_superuser %}<a class="text-link" href="{% url 'integracao-api' servico='djen' %}">Administração → Integrações e APIs → DJEN</a>{% else %}Administração → Integrações e APIs → DJEN (peça ao administrador){% endif %}.
-                </div>
-            {% endif %}
-        </section>
+        {% endif %}
+    {% elif buscando %}
+        <div class="notice notice-info proc-notice" role="status">Buscando processos no DJEN. Eles aparecem aqui em alguns minutos. <a class="text-link" href="{{ voltar }}">Atualizar</a></div>
     {% endif %}
 
-    <section class="kpi-strip" aria-label="Resumo">
-        <a class="kpi {% if aba == 'erp' %}is-active{% endif %}" href="?situacao=erp"><span>No ERP</span><strong class="num">{{ totais.erp }}</strong></a>
-        <a class="kpi kpi-warning {% if aba == 'djen' %}is-active{% endif %}" href="?situacao=djen"><span>Encontrados no DJEN, a cadastrar</span><strong class="num">{{ totais.djen }}</strong></a>
-        <a class="kpi" href="{% url 'record-list' module='advogados' %}"><span>Advogados cadastrados</span><strong class="num">{{ totais.advogados }}</strong></a>
-        <div class="kpi"><span>Última busca no DJEN</span><strong class="num proc-kpi-data">{{ ultima_busca|date:"d/m H:i"|default:"—" }}</strong></div>
-    </section>
-
-    <form class="proc-search panel" method="get" role="search">
+    <form class="proc-search" method="get" role="search">
         <input type="hidden" name="situacao" value="{{ aba }}">
-        <div class="proc-search-main">
-            <div class="search-bar">
-                <svg class="icon search-icon" aria-hidden="true"><use href="#icon-search"></use></svg>
-                <input class="form-control" type="search" name="q" value="{{ busca }}" placeholder="Número CNJ, parte, cliente, advogado, OAB, tribunal ou classe" aria-label="Pesquisar processos" autofocus>
-            </div>
-            <button class="button" type="submit">Pesquisar</button>
+        <div class="search-bar">
+            <svg class="icon search-icon" aria-hidden="true"><use href="#icon-search"></use></svg>
+            <input class="form-control" type="search" name="q" value="{{ busca }}" placeholder="Pesquisar por número, parte, cliente, advogado ou OAB" aria-label="Pesquisar processos">
         </div>
-        <div class="proc-search-filters">
-            <label>Advogado
-                <select class="form-select" name="advogado">
-                    <option value="">Todos</option>
-                    {% for adv in advogados %}<option value="{{ adv.pk }}" {% if advogado_id == adv.pk|stringformat:"s" %}selected{% endif %}>{{ adv.nome }} · {{ adv.oab }}{% if not adv.ativo %} (inativo){% endif %}</option>{% endfor %}
-                </select>
-            </label>
-            <label>Tribunal
-                <select class="form-select" name="tribunal">
-                    <option value="">Todos</option>
-                    {% for item in tribunais %}<option value="{{ item }}" {% if item == tribunal %}selected{% endif %}>{{ item }}</option>{% endfor %}
-                </select>
-            </label>
-            <label>Status no ERP
-                <select class="form-select" name="status">
-                    <option value="">Todos</option>
-                    {% for valor, rotulo in status_choices %}<option value="{{ valor }}" {% if valor == status %}selected{% endif %}>{{ rotulo }}</option>{% endfor %}
-                </select>
-            </label>
-            {% if has_filters %}<a class="text-link" href="?situacao={{ aba }}">Limpar pesquisa</a>{% endif %}
-        </div>
+        <select class="form-select" name="advogado" aria-label="Filtrar por advogado">
+            <option value="">Advogado: todos</option>
+            {% for adv in advogados %}<option value="{{ adv.pk }}" {% if advogado_id == adv.pk|stringformat:"s" %}selected{% endif %}>{{ adv.nome|truncatechars:32 }}{% if not adv.ativo %} (inativo){% endif %}</option>{% endfor %}
+        </select>
+        <select class="form-select" name="tribunal" aria-label="Filtrar por tribunal">
+            <option value="">Tribunal: todos</option>
+            {% for item in tribunais %}<option value="{{ item }}" {% if item == tribunal %}selected{% endif %}>{{ item }}</option>{% endfor %}
+        </select>
+        <select class="form-select" name="status" aria-label="Filtrar por status no ERP">
+            <option value="">Status: todos</option>
+            {% for valor, rotulo in status_choices %}<option value="{{ valor }}" {% if valor == status %}selected{% endif %}>{{ rotulo }}</option>{% endfor %}
+        </select>
+        <button class="button" type="submit">Pesquisar</button>
+        {% if has_filters %}<a class="text-link" href="?situacao={{ aba }}">Limpar</a>{% endif %}
     </form>
 
-    <nav class="segmented" aria-label="Origem">
+    <nav class="proc-tabs" aria-label="Origem dos processos">
         {% for valor, rotulo in abas %}
-            <a class="{% if aba == valor %}is-active{% endif %}" href="?situacao={{ valor }}{% if query_sem_aba %}&{{ query_sem_aba }}{% endif %}">{{ rotulo }}</a>
+            <a class="proc-tab {% if aba == valor %}is-active{% endif %}" href="?situacao={{ valor }}{% if query_sem_aba %}&{{ query_sem_aba }}{% endif %}" {% if aba == valor %}aria-current="page"{% endif %}>
+                {{ rotulo }}
+                <span class="proc-tab-count {% if valor == 'djen' and totais.djen %}is-warning{% endif %}">{% if valor == "todos" %}{{ totais.todos }}{% elif valor == "erp" %}{{ totais.erp }}{% elif valor == "djen" %}{{ totais.djen }}{% else %}{{ totais.ignorados }}{% endif %}</span>
+            </a>
         {% endfor %}
     </nav>
 
     <section class="panel">
-        <p class="proc-count muted">{{ page_obj.paginator.count }} processo{{ page_obj.paginator.count|pluralize }}{% if busca %} para “{{ busca }}”{% endif %}</p>
+        {% if has_filters %}<p class="proc-count muted">{{ page_obj.paginator.count }} processo{{ page_obj.paginator.count|pluralize }} encontrado{{ page_obj.paginator.count|pluralize }}{% if busca %} para “{{ busca }}”{% endif %}</p>{% endif %}
         <div class="table-wrap">
             <table class="data-table data-table-stack">
                 <thead>

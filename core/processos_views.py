@@ -119,6 +119,18 @@ def _linha_djen(encontrado):
     }
 
 
+def totais():
+    erp = Processo.objects.count()
+    soltos = ProcessoEncontrado.objects.filter(processo__isnull=True)
+    djen = soltos.exclude(situacao=ProcessoEncontrado.Situacao.IGNORADO).count()
+    return {
+        "erp": erp,
+        "djen": djen,
+        "todos": erp + djen,
+        "ignorados": soltos.filter(situacao=ProcessoEncontrado.Situacao.IGNORADO).count(),
+    }
+
+
 @login_required
 def lista(request):
     if not request.user.has_perm("juridico.view_processo"):
@@ -194,13 +206,7 @@ def lista(request):
         "query_string": filtros.urlencode(),
         "query_sem_aba": sem_aba.urlencode(),
         "has_filters": bool(busca or advogado_id or tribunal or status),
-        "totais": {
-            "erp": Processo.objects.count(),
-            "djen": ProcessoEncontrado.objects.filter(
-                processo__isnull=True, situacao=ProcessoEncontrado.Situacao.NOVO
-            ).count(),
-            "advogados": sum(1 for a in advogados if a.ativo),
-        },
+        "totais": totais(),
         "ultima_busca": max((a.ultima_busca_em for a in advogados if a.ultima_busca_em), default=None),
         "can_add": request.user.has_perm("juridico.add_processo"),
         "can_change": request.user.has_perm("juridico.change_processo"),
