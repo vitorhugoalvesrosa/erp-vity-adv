@@ -185,7 +185,7 @@ class AdvogadosTests(TestCase):
         self.client.force_login(self.operator)
         lista = self.client.get(reverse("record-list", args=["processos"]))
         self.assertEqual(lista.status_code, 200)
-        self.assertNotContains(lista, "Buscar no DJEN</button>")
+        self.assertNotContains(lista, reverse("processos-buscar-djen"))
         response = self.client.post(reverse("advogado-buscar-djen", args=[self.advogado.pk]))
         self.assertEqual(response.status_code, 403)
         response = self.client.post(reverse("processos-buscar-djen"), {"advogado": self.advogado.pk})
