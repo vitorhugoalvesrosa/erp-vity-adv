@@ -17,6 +17,7 @@ from juridico.ai import (
     resumir_processo,
 )
 from juridico.models import Processo, Publicacao
+from juridico.teor import estruturar_teor, titulo_legivel
 
 from .ai import (
     ANTHROPIC_MODELS,
@@ -174,17 +175,37 @@ def publicacao_ai(request, pk):
         return redirect(f"{reverse('publicacao-ai', args=[publicacao.pk])}{_volta(request)}")
 
     prazos = list(publicacao.prazos.select_related("responsavel")) if publicacao.pk else []
+    teor = estruturar_teor(publicacao.conteudo, oab_destaque=publicacao.monitoramento)
+    cadastrar_processo = ""
+    encontrado = None
+    if not publicacao.processo_id and publicacao.numero_processo:
+        from juridico.models import ProcessoEncontrado
+
+        encontrado = ProcessoEncontrado.objects.filter(numero_cnj=publicacao.numero_processo).first()
+        if request.user.has_perm("juridico.add_processo"):
+            cadastrar_processo = f"{reverse('record-create', args=['processos'])}?" + urlencode({
+                "numero_cnj": publicacao.numero_processo,
+                "titulo": " x ".join(p for p in (getattr(encontrado, "polo_ativo", ""), getattr(encontrado, "polo_passivo", "")) if p)[:255]
+                or (teor["cabecalho"][1] if len(teor["cabecalho"]) > 1 else publicacao.titulo)[:255],
+                "tribunal": publicacao.tribunal[:100],
+                "vara": publicacao.orgao[:120],
+                **({"encontrado": encontrado.pk} if encontrado else {}),
+            })
     return render(
         request,
         "core/publicacao_ai.html",
         {
-            "page_title": publicacao.titulo,
+            "page_title": titulo_legivel(publicacao.titulo),
             "active_module": "publicacoes",
             "publicacao": publicacao,
             "prazos": prazos,
             "voltar": destino_seguro(request, reverse("record-list", args=["publicacoes"])),
             "can_add_prazo": request.user.has_perm("juridico.add_prazo"),
-            "prazo_padrao": publicacao.prazo_ia_dias or 15,
+            "prazo_padrao": publicacao.prazo_ia_dias or teor["prazo_dias"] or 15,
+            "teor": teor,
+            "titulo": titulo_legivel(publicacao.titulo),
+            "cadastrar_processo": cadastrar_processo,
+            "encontrado": encontrado,
             "can_analyze": can_analyze,
             "ai_enabled": feature_enabled(AIUsageLog.Feature.PUBLICATION),
             "can_create_task": request.user.has_perm("juridico.add_tarefa"),

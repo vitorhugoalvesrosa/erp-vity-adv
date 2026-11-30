@@ -195,3 +195,39 @@ class VisaoGeralPublicacoesTests(Base):
         home = self.client.get(reverse("home"))
         cartao = next(s for s in home.context["stats"] if s["label"] == "Publicações urgentes")
         self.assertEqual(cartao["value"], 2)
+
+
+class PublicacaoOrganizadaTests(Base):
+    TEOR = (
+        "Processo 0008381-11.2025.8.26.0005 - Cumprimento de sentença - Defeito, nulidade ou anulação - Antonio "
+        "Sobral da Silva - Banco Bradesco S.A. - Vistos. Manifeste-se o autor. Prazo: 15 dias. Int. - ADV: KÁTIA "
+        "MILENY BENITES PEREIRA DA SILVA (OAB 184436/RJ), RENATA CAMPOS (OAB 302879/SP)"
+    )
+
+    def test_tela_separa_partes_destaca_prazo_e_oferece_cadastro(self):
+        pub = self.pub(
+            processo=None, numero_processo="0008381-11.2025.8.26.0005", titulo="Intimação · CUMPRIMENTO DE SENTENçA",
+            conteudo=self.TEOR, monitoramento="KATIA (OAB/RJ 184436)",
+        )
+        pagina = self.client.get(reverse("publicacao-ai", args=[pub.pk]))
+        self.assertContains(pagina, "Intimação · Cumprimento de sentença")
+        self.assertContains(pagina, '<mark class="pub-prazo">Prazo: 15 dias</mark>', html=False)
+        self.assertContains(pagina, "Advogados intimados")
+        self.assertContains(pagina, "is-escritorio")
+        self.assertContains(pagina, "Banco Bradesco S.A.")
+        self.assertContains(pagina, "Cadastrar processo")
+        self.assertIn("numero_cnj=0008381-11.2025.8.26.0005", pagina.context["cadastrar_processo"])
+
+    def test_prazo_do_texto_preenche_o_campo(self):
+        pub = self.pub(conteudo=self.TEOR)
+        pagina = self.client.get(reverse("publicacao-ai", args=[pub.pk]))
+        self.assertEqual(pagina.context["prazo_padrao"], 15)
+
+    def test_lista_comeca_pela_mais_recente(self):
+        hoje = timezone.localdate()
+        self.pub(titulo="Antiga", publicada_em=hoje - timedelta(days=5))
+        self.pub(titulo="Nova", publicada_em=hoje)
+        lista = self.client.get(reverse("record-list", args=["publicacoes"]))
+        self.assertEqual([p.titulo for p in lista.context["page_obj"].object_list], ["Nova", "Antiga"])
+        antigas = self.client.get(reverse("record-list", args=["publicacoes"]) + "?ordem=antigas")
+        self.assertEqual([p.titulo for p in antigas.context["page_obj"].object_list], ["Antiga", "Nova"])

@@ -1,4 +1,4 @@
-"""Atendimento pelo WhatsApp Cloud API (Meta).
+"""Atendimento pelo WhatsApp: API oficial da Meta (Cloud API) ou celular conectado por QR code.
 
 - `credenciais()` lê a conexão salva em Administração → WhatsApp (ou as variáveis
   de ambiente, como alternativa);
@@ -23,6 +23,7 @@ from django.utils import timezone
 
 from core.secure_storage import decrypt_text
 
+from . import whatsapp_qr
 from .models import Conta, ConversaWhatsApp, MensagemWhatsApp, WhatsAppConfiguration
 from .services import distribuir_lead, qualificar_mensagem, responder_com_ia
 
@@ -70,9 +71,18 @@ class Credenciais:
     verify_token: str = ""
     business_account_id: str = ""
     config: WhatsAppConfiguration | None = None
+    provedor: str = WhatsAppConfiguration.Provedor.META
+    gateway_url: str = ""
+    gateway_token: str = ""
+
+    @property
+    def por_qrcode(self):
+        return self.provedor == WhatsAppConfiguration.Provedor.QRCODE
 
     @property
     def pode_enviar(self):
+        if self.por_qrcode:
+            return bool(self.gateway_url and self.gateway_token)
         return bool(self.phone_number_id and self.access_token)
 
 
@@ -86,9 +96,10 @@ def credenciais():
         try:
             token = decrypt_text(config.access_token_encrypted) if config.has_access_token else ""
             secret = decrypt_text(config.app_secret_encrypted) if config.has_app_secret else ""
+            gateway_token = decrypt_text(config.gateway_token_encrypted) if config.has_gateway_token else ""
         except ImproperlyConfigured:
             logger.exception("Não foi possível descriptografar as credenciais do WhatsApp.")
-            token = secret = ""
+            token = secret = gateway_token = ""
         return Credenciais(
             phone_number_id=config.phone_number_id,
             access_token=token,
@@ -96,10 +107,19 @@ def credenciais():
             verify_token=config.verify_token,
             business_account_id=config.business_account_id,
             config=config,
+            provedor=config.provedor,
+            gateway_url=config.gateway_url,
+            gateway_token=gateway_token,
         )
     if config:
         # Conexão desativada: não usa as variáveis de ambiente como reserva.
-        return Credenciais(verify_token=config.verify_token, config=config)
+        return Credenciais(verify_token=config.verify_token, config=config, provedor=config.provedor)
+    if getattr(settings, "WHATSAPP_GATEWAY_URL", "") and getattr(settings, "WHATSAPP_GATEWAY_TOKEN", ""):
+        return Credenciais(
+            provedor=WhatsAppConfiguration.Provedor.QRCODE,
+            gateway_url=settings.WHATSAPP_GATEWAY_URL,
+            gateway_token=settings.WHATSAPP_GATEWAY_TOKEN,
+        )
     return Credenciais(
         phone_number_id=getattr(settings, "WHATSAPP_PHONE_ID", ""),
         access_token=getattr(settings, "WHATSAPP_ACCESS_TOKEN", ""),
@@ -179,6 +199,14 @@ def _erro_graph(exc):
 
 
 def testar_conexao(cred):
+    if cred.por_qrcode:
+        try:
+            data = whatsapp_qr.status(cred)
+        except whatsapp_qr.ErroGateway as exc:
+            raise WhatsAppError(str(exc)) from exc
+        if data.get("status") != "conectado":
+            raise WhatsAppError(f"Serviço no ar, mas o celular não está conectado ({data['status_texto']}). Gere o QR code.")
+        return formatar_telefone(data.get("numero", "")), data.get("nome", "")
     data = _graph_request(
         "GET",
         f"{cred.phone_number_id}?fields=display_phone_number,verified_name,quality_rating",
@@ -189,7 +217,7 @@ def testar_conexao(cred):
 
 def listar_modelos(cred):
     """Modelos aprovados da conta, com o texto do corpo e o número de variáveis."""
-    if not cred.business_account_id:
+    if cred.por_qrcode or not cred.business_account_id:
         return []
     data = _graph_request(
         "GET",
@@ -224,6 +252,11 @@ def listar_modelos(cred):
 
 def baixar_midia(media_id, cred=None):
     cred = cred or credenciais()
+    if cred.por_qrcode:
+        try:
+            return whatsapp_qr.baixar(cred, media_id)
+        except whatsapp_qr.ErroGateway as exc:
+            raise WhatsAppError(str(exc)) from exc
     info = _graph_request("GET", media_id, cred)
     url = info.get("url")
     if not url:
@@ -249,6 +282,16 @@ def _enviar(cred, telefone, corpo):
         raise WhatsAppError("Resposta inesperada do WhatsApp ao enviar.") from exc
     wa_id = ((data.get("contacts") or [{}])[0]).get("wa_id", "")
     return wamid, wa_id
+
+
+def _enviar_qr(cred, telefone, **pedido):
+    """Envio pelo celular conectado por QR code. Devolve (id, telefone confirmado)."""
+    if _envio_bloqueado_no_dev():
+        raise WhatsAppError("Envio bloqueado no ambiente DEV (ERP_DEV_PERMITIR_ENVIOS desligado).")
+    try:
+        return whatsapp_qr.enviar(cred, telefone, **pedido)
+    except whatsapp_qr.ErroGateway as exc:
+        raise WhatsAppError(str(exc)) from exc
 
 
 def _upload_midia(cred, conteudo, mime, nome):
@@ -330,6 +373,8 @@ def enviar_texto(conversa, texto, *, usuario=None, gerada_por_ia=False, cred=Non
     mensagem = _registrar_saida(
         conversa, texto=texto, tipo=MensagemWhatsApp.Tipo.TEXTO, usuario=usuario, gerada_por_ia=gerada_por_ia
     )
+    if cred.por_qrcode:
+        return _concluir_envio(conversa, mensagem, lambda: _enviar_qr(cred, conversa.telefone, texto=texto))
     return _concluir_envio(
         conversa,
         mensagem,
@@ -355,6 +400,11 @@ def enviar_arquivo(conversa, arquivo, *, legenda="", usuario=None, cred=None):
     )
 
     def envio():
+        if cred.por_qrcode:
+            return _enviar_qr(
+                cred, conversa.telefone, texto="" if tipo == "audio" else legenda,
+                conteudo=conteudo, mime=mime, nome=nome, tipo=tipo,
+            )
         media_id = _upload_midia(cred, conteudo, mime, nome)
         mensagem.midia_id = media_id
         mensagem.save(update_fields=["midia_id"])
@@ -393,6 +443,9 @@ def enviar_modelo(conversa, nome, idioma, parametros, *, corpo="", usuario=None,
         usuario=usuario,
         dados_provedor={"template": nome, "language": idioma, "parameters": parametros},
     )
+    if cred.por_qrcode:
+        # Sem a API oficial não há modelos aprovados: o texto do modelo vai como mensagem comum.
+        return _concluir_envio(conversa, mensagem, lambda: _enviar_qr(cred, conversa.telefone, texto=mensagem.texto))
     template = {"name": nome, "language": {"code": idioma}}
     if parametros:
         template["components"] = [
@@ -417,6 +470,12 @@ def marcar_como_lida(conversa, cred=None):
     )
     cred = cred or credenciais()
     if not ultima or not cred.pode_enviar:
+        return
+    if cred.por_qrcode:
+        try:
+            whatsapp_qr.marcar_lida(cred, conversa.telefone, ultima.provider_message_id)
+        except whatsapp_qr.ErroGateway:
+            logger.info("Não foi possível marcar a mensagem como lida no celular conectado.")
         return
     try:
         _graph_request(

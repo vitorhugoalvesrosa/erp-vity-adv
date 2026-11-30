@@ -14,4 +14,5 @@ urlpatterns = [
     path("whatsapp/midia/<int:pk>/", inbox_views.midia, name="whatsapp-midia"),
     path("administracao/whatsapp/", inbox_views.configuracao, name="whatsapp-settings"),
     path("administracao/whatsapp/remover/", inbox_views.configuracao_remover, name="whatsapp-settings-remove"),
+    path("administracao/whatsapp/qrcode/status/", inbox_views.qrcode_status, name="whatsapp-qrcode-status"),
 ]

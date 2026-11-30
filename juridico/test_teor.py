@@ -34,3 +34,40 @@ class LimparTeorTests(SimpleTestCase):
         self.assertEqual(limpar_teor("&lt;p&gt;Cite-se.&lt;/p&gt;&lt;p&gt;Int.&lt;/p&gt;"), "Cite-se.\n\nInt.")
         self.assertEqual(limpar_teor("Linha 1\nLinha 2"), "Linha 1\nLinha 2")
         self.assertEqual(limpar_teor(None), "")
+
+
+class EstruturarTeorTests(SimpleTestCase):
+    TJSP = (
+        "Processo 0008381-11.2025.8.26.0005 (apensado ao processo 1019021-27.2023.8.26.0005) (processo principal "
+        "1019021-27.2023.8.26.0005) - Cumprimento de sentença - Defeito, nulidade ou anulação - Antonio Sobral da "
+        "Silva - - Lucia Barros da Silva - Banco Bradesco S.A. - - Matheus Correia - Vistos. Manifeste-se o autor em "
+        "termos de prosseguimento. Prazo: 15 dias. Int. - ADV: RENATA DA SILVA CAMPOS (OAB 302879/SP), KÁTIA MILENY "
+        "BENITES PEREIRA DA SILVA (OAB 184436/RJ), BERNARDO BUOSI (OAB 137357/MG), BERNARDO BUOSI (OAB 137357/MG)"
+    )
+
+    def test_separa_cabecalho_despacho_e_advogados(self):
+        from .teor import estruturar_teor
+
+        r = estruturar_teor(self.TJSP, oab_destaque="OAB/RJ 184436")
+        self.assertEqual(r["cabecalho"][0][:40], "Processo 0008381-11.2025.8.26.0005 (apen")
+        self.assertIn("Cumprimento de sentença", r["cabecalho"])
+        self.assertIn("Banco Bradesco S.A.", r["cabecalho"])
+        self.assertTrue(r["paragrafos"][0].startswith("Vistos. Manifeste-se o autor"))
+        self.assertIn('<mark class="pub-prazo">Prazo: 15 dias</mark>', r["paragrafos"][0])
+        self.assertEqual((r["prazo_dias"], r["prazo_texto"]), (15, "Prazo: 15 dias"))
+        self.assertEqual(len(r["advogados"]), 3)  # repetido aparece uma vez
+        self.assertEqual([a["destaque"] for a in r["advogados"]], [False, True, False])
+
+    def test_prazo_por_extenso_e_texto_sem_cabecalho(self):
+        from .teor import estruturar_teor
+
+        r = estruturar_teor("DESPACHO\n\nIntime-se a parte autora para, no prazo de quinze (15) dias, juntar <docs>.")
+        self.assertEqual(r["cabecalho"], [])
+        self.assertEqual(r["prazo_dias"], 15)
+        self.assertIn("&lt;docs&gt;", r["paragrafos"][1])  # escapa HTML do texto
+
+    def test_titulo_legivel(self):
+        from .teor import titulo_legivel
+
+        self.assertEqual(titulo_legivel("Intimação · CUMPRIMENTO DE SENTENçA"), "Intimação · Cumprimento de sentença")
+        self.assertEqual(titulo_legivel("Intimação · Procedimento Comum Cível"), "Intimação · Procedimento Comum Cível")

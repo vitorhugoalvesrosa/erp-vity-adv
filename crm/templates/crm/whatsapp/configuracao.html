@@ -6,7 +6,7 @@
         <div>
             <p class="eyebrow">Administração</p>
             <h1>WhatsApp</h1>
-            <p>Conecte o número do escritório pela WhatsApp Cloud API da Meta. As mensagens que chegarem aparecem em Atendimento WhatsApp, e o bot faz o primeiro contato.</p>
+            <p>Conecte o número do escritório lendo um QR code com o celular (como no WhatsApp Web) ou pela API oficial da Meta. As mensagens aparecem em Atendimento WhatsApp, e o bot faz o primeiro contato.</p>
         </div>
         <div class="page-heading-actions">
             <a class="button button-secondary" href="{% url 'admin-settings' %}">Voltar à administração</a>
@@ -16,10 +16,10 @@
 
     <section class="ai-status-grid" aria-label="Situação da conexão">
         <article class="panel ai-status-card">
-            <span class="ai-status-label">Conexão</span>
+            <span class="ai-status-label">Conexão{% if config %} · {% if config.por_qrcode %}QR code{% else %}API oficial{% endif %}{% endif %}</span>
             {% if not config %}
                 <span class="badge badge-neutral">Não conectado</span>
-                <p>Siga o passo a passo e preencha o formulário abaixo.</p>
+                <p>Escolha a forma de conexão e preencha o formulário abaixo.</p>
             {% elif not config.is_active %}
                 <span class="badge badge-warning">Desativado</span>
                 <p>{{ config }}</p>
@@ -27,13 +27,13 @@
                 <span class="badge badge-success">Conectado</span>
                 <p>{{ config.display_phone_number }}{% if config.verified_name %} · {{ config.verified_name }}{% endif %}</p>
             {% elif config.last_test_at %}
-                <span class="badge badge-danger">Falha no teste</span>
+                <span class="badge badge-danger">{% if config.por_qrcode %}Desconectado{% else %}Falha no teste{% endif %}</span>
                 <p>{{ config.last_test_message }}</p>
             {% else %}
-                <span class="badge badge-info">Salvo, não testado</span>
-                <p>Número {{ config.phone_number_id }}</p>
+                <span class="badge badge-info">Salvo, {% if config.por_qrcode %}falta ler o QR code{% else %}não testado{% endif %}</span>
+                <p>{% if config.por_qrcode %}{{ config.gateway_url }}{% else %}Número {{ config.phone_number_id }}{% endif %}</p>
             {% endif %}
-            {% if config and config.has_access_token %}
+            {% if config and config.has_access_token and not config.por_qrcode or config and config.por_qrcode and config.has_gateway_token %}
                 <form method="post" class="ai-status-action">
                     {% csrf_token %}
                     <button class="button button-secondary" type="submit" name="action" value="test">Testar conexão</button>
@@ -60,50 +60,119 @@
         </article>
     </section>
 
-    <section class="panel wa-webhook-panel">
-        <div class="panel-header"><div><h2>Dados para o painel da Meta</h2><p>WhatsApp → Configuração → Webhook. Assine o campo <code>messages</code>.</p></div></div>
-        <dl class="wa-copy-list">
-            <div>
-                <dt>URL de retorno (callback)</dt>
-                <dd><code data-copy-value>{{ webhook_url }}</code><button class="text-link row-action-button" type="button" data-copy>Copiar</button></dd>
+    {% if config and config.por_qrcode and config.has_gateway_token %}
+        <section class="panel wa-qr-panel" id="qrcode" data-qr-panel data-status-url="{% url 'whatsapp-qrcode-status' %}">
+            <div class="wa-qr-imagem" data-qr-area>
+                <img data-qr-img alt="QR code para conectar o WhatsApp" hidden>
+                <div class="wa-qr-vazio" data-qr-vazio>
+                    <svg class="icon" aria-hidden="true"><use href="#icon-phone-chat"></use></svg>
+                    <span data-qr-vazio-texto>Consultando o celular…</span>
+                </div>
             </div>
-            <div>
-                <dt>Token de verificação</dt>
-                <dd>
-                    {% if config %}
-                        <code data-copy-value>{{ config.verify_token }}</code><button class="text-link row-action-button" type="button" data-copy>Copiar</button>
-                    {% else %}
-                        <span class="helptext">Gerado ao salvar a conexão.</span>
-                    {% endif %}
-                </dd>
+            <div class="wa-qr-texto">
+                <h2>Celular conectado</h2>
+                <p class="wa-qr-status"><span class="badge badge-neutral" data-qr-badge>…</span> <span data-qr-numero></span></p>
+                <p class="muted" data-qr-detalhe></p>
+                <p class="wa-qr-entrega" data-qr-entrega hidden></p>
+                <ol class="wa-steps" data-qr-passos>
+                    <li>Clique em <strong>Gerar QR code</strong>.</li>
+                    <li>No celular do número dedicado, abra o WhatsApp → <strong>⋮ / Configurações → Aparelhos conectados → Conectar um aparelho</strong>.</li>
+                    <li>Aponte a câmera para o QR code ao lado. Em alguns segundos aparece “Conectado”.</li>
+                </ol>
+                <div class="wa-qr-acoes">
+                    <form method="post">{% csrf_token %}<button class="button" type="submit" name="action" value="qr_conectar" data-qr-gerar>Gerar QR code</button></form>
+                    <form method="post" onsubmit="return confirm('Desconectar o celular do ERP? As mensagens param de chegar até ler um novo QR code.');">{% csrf_token %}<button class="button button-secondary" type="submit" name="action" value="qr_desconectar" data-qr-desconectar hidden>Desconectar celular</button></form>
+                </div>
             </div>
-        </dl>
-        {% if config %}
+        </section>
+    {% endif %}
+
+    {% if not config or not config.por_qrcode or not config.has_gateway_token %}
+        <div class="notice notice-info wa-qr-aviso" data-secao="qrcode" role="note">
+            <strong>O QR code aparece depois de salvar.</strong>
+            Preencha abaixo o <strong>endereço do serviço</strong> (o link do serviço do QR code no Render, ex.: <code>https://whatsapp-qr-xxxx.onrender.com</code>) e a <strong>senha</strong> (a mesma do <code>GATEWAY_TOKEN</code> desse serviço) e clique em <strong>Salvar e gerar QR code</strong>.
+        </div>
+    {% endif %}
+
+    {% if config and not config.por_qrcode %}
+        <section class="panel wa-webhook-panel">
+            <div class="panel-header"><div><h2>Dados para o painel da Meta</h2><p>WhatsApp → Configuração → Webhook. Assine o campo <code>messages</code>.</p></div></div>
+            <dl class="wa-copy-list">
+                <div>
+                    <dt>URL de retorno (callback)</dt>
+                    <dd><code data-copy-value>{{ webhook_url }}</code><button class="text-link row-action-button" type="button" data-copy>Copiar</button></dd>
+                </div>
+                <div>
+                    <dt>Token de verificação</dt>
+                    <dd><code data-copy-value>{{ config.verify_token }}</code><button class="text-link row-action-button" type="button" data-copy>Copiar</button></dd>
+                </div>
+            </dl>
             <form method="post" class="wa-token-reset">
                 {% csrf_token %}
                 <button class="text-link row-action-button" type="submit" name="action" value="novo_token">Gerar novo token de verificação</button>
             </form>
-        {% endif %}
-    </section>
+        </section>
+    {% endif %}
 
     <div class="ai-settings-layout">
         <section class="panel record-form-panel">
-            <form method="post" novalidate>
+            <form method="post" novalidate autocomplete="off">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="save">
                 {% if form.non_field_errors %}<div class="form-error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
-                <h2 class="form-section-title">Número e credenciais</h2>
-                <div class="form-grid">
-                    {% for field in form %}
-                        {% if field.name in "phone_number_id business_account_id access_token app_secret" %}
-                            <div class="form-field{% if field.name == 'access_token' or field.name == 'app_secret' %} is-wide{% endif %}">
-                                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-                                {{ field }}
-                                {{ field.errors }}
-                                {% if field.help_text %}<span class="helptext">{{ field.help_text }}</span>{% endif %}
+
+                <h2 class="form-section-title">Forma de conexão</h2>
+                <div class="form-field is-wide">
+                    <div class="choice-pills" role="radiogroup" aria-label="Forma de conexão">
+                        {% for radio in form.provedor %}
+                            <label class="choice-pill" for="{{ radio.id_for_label }}">{{ radio.tag }}<span>{{ radio.choice_label }}</span></label>
+                        {% endfor %}
+                    </div>
+                    {{ form.provedor.errors }}
+                </div>
+
+                <div data-secao="qrcode">
+                    <h2 class="form-section-title">Serviço de QR code</h2>
+                    <div class="form-grid">
+                        {% for field in form %}
+                            {% if field.name == "gateway_url" or field.name == "gateway_token" %}
+                                <div class="form-field is-wide">
+                                    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                                    {{ field }}
+                                    {{ field.errors }}
+                                    {% if field.help_text %}<span class="helptext">{{ field.help_text }}</span>{% endif %}
+                                </div>
+                            {% endif %}
+                        {% endfor %}
+                    </div>
+                    <dl class="wa-copy-list">
+                        <div>
+                            <dt>ERP_WEBHOOK_URL (cole no serviço)</dt>
+                            <dd><code data-copy-value>{{ qrcode_webhook_url }}</code><button class="text-link row-action-button" type="button" data-copy>Copiar</button></dd>
+                        </div>
+                        {% if not config.has_gateway_token %}
+                            <div>
+                                <dt>Sugestão de senha (GATEWAY_TOKEN)</dt>
+                                <dd><code data-copy-value>{{ senha_sugerida }}</code><button class="text-link row-action-button" type="button" data-copy>Copiar</button></dd>
                             </div>
                         {% endif %}
-                    {% endfor %}
+                    </dl>
+                </div>
+
+                <div data-secao="meta">
+                    <h2 class="form-section-title">API oficial: número e credenciais</h2>
+                    <div class="form-grid">
+                        {% for field in form %}
+                            {% if field.name == "phone_number_id" or field.name == "business_account_id" or field.name == "access_token" or field.name == "app_secret" %}
+                                <div class="form-field{% if field.name == 'access_token' or field.name == 'app_secret' %} is-wide{% endif %}">
+                                    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                                    {{ field }}
+                                    {{ field.errors }}
+                                    {% if field.help_text %}<span class="helptext">{{ field.help_text }}</span>{% endif %}
+                                </div>
+                            {% endif %}
+                        {% endfor %}
+                    </div>
                 </div>
 
                 <h2 class="form-section-title">Funcionamento</h2>
@@ -124,7 +193,7 @@
                 <h2 class="form-section-title">Bot de atendimento</h2>
                 <div class="form-grid">
                     {% for field in form %}
-                        {% if field.name in "bot_instructions welcome_message handoff_message handoff_keywords" %}
+                        {% if field.name == "bot_instructions" or field.name == "welcome_message" or field.name == "handoff_message" or field.name == "handoff_keywords" %}
                             <div class="form-field is-wide">
                                 <label for="{{ field.id_for_label }}">{{ field.label }}</label>
                                 {{ field }}
@@ -135,31 +204,44 @@
                     {% endfor %}
                 </div>
 
-                <div class="form-actions"><button class="button" type="submit">Salvar conexão</button></div>
+                <div class="form-actions">
+                    <button class="button" type="submit" name="action" value="save_conectar" data-secao="qrcode">Salvar e gerar QR code</button>
+                    <button class="button" type="submit" name="action" value="save" data-secao="meta">Salvar conexão</button>
+                </div>
             </form>
         </section>
 
         <aside class="ai-help">
-            <section class="panel ai-help-card">
+            <section class="panel ai-help-card" data-secao="qrcode">
+                <h2>Como colocar o QR code no ar</h2>
+                <ol class="wa-steps">
+                    <li>No Render, crie um <strong>Web Service</strong> deste repositório com <em>Root Directory</em> <code>deploy/whatsapp-qr</code>, <em>Build</em> <code>npm ci</code> e <em>Start</em> <code>npm start</code> (plano gratuito).</li>
+                    <li>Em <em>Environment</em>, crie <code>DATABASE_URL</code> (o mesmo banco deste ERP serve), <code>GATEWAY_TOKEN</code> (a senha sugerida ao lado) e <code>ERP_WEBHOOK_URL</code> (o endereço ao lado).</li>
+                    <li>Copie o endereço do serviço (ex.: <code>https://whatsapp-qr-xxxx.onrender.com</code>) e salve aqui com a mesma senha.</li>
+                    <li>Clique em <strong>Gerar QR code</strong> e leia com o celular do número dedicado.</li>
+                </ol>
+                <p class="helptext">Passo a passo completo em <code>deploy/whatsapp-qr/README.md</code>. Use um número só para o sistema: o WhatsApp pode bloquear números conectados por serviços que não são o aplicativo oficial.</p>
+            </section>
+            <section class="panel ai-help-card" data-secao="meta">
                 <h2>Passo a passo na Meta</h2>
                 <ol class="wa-steps">
                     <li>Em <strong>developers.facebook.com</strong>, crie um app do tipo <em>Empresa</em> e adicione o produto <strong>WhatsApp</strong>.</li>
                     <li>Em <em>WhatsApp → Configuração da API</em>, adicione o número do escritório e copie o <strong>ID do número de telefone</strong> e o <strong>ID da conta do WhatsApp Business</strong>.</li>
                     <li>No <em>Gerenciador de Negócios → Usuários do sistema</em>, crie um usuário administrador, atribua o app e gere um <strong>token permanente</strong> com <code>whatsapp_business_messaging</code> e <code>whatsapp_business_management</code>.</li>
                     <li>Em <em>Configurações do app → Básico</em>, copie a <strong>chave secreta do app</strong>.</li>
-                    <li>Salve aqui, depois cole a URL e o token de verificação acima em <em>WhatsApp → Configuração → Webhook</em> e assine <code>messages</code>.</li>
+                    <li>Salve aqui, depois cole a URL e o token de verificação em <em>WhatsApp → Configuração → Webhook</em> e assine <code>messages</code>.</li>
                     <li>Clique em <strong>Testar conexão</strong> e mande um “oi” para o número.</li>
                 </ol>
                 <p class="helptext">O número usado na Cloud API sai do aplicativo WhatsApp do celular. O token temporário do painel expira em 24 h: use o token do usuário do sistema.</p>
             </section>
             <section class="admin-note">
                 <svg class="nav-icon" aria-hidden="true"><use href="#icon-shield"></use></svg>
-                <p><strong>Segurança e LGPD</strong> — o token e a chave secreta são criptografados com <code>CONFIG_ENCRYPTION_KEY</code>. O ERP rejeita eventos sem a assinatura da Meta. As conversas ficam no banco do ERP; com a IA ligada, o histórico recente da conversa é enviado ao provedor de IA para gerar a resposta.</p>
+                <p><strong>Segurança e LGPD</strong> — tokens e senhas são criptografados com <code>CONFIG_ENCRYPTION_KEY</code>. O ERP só aceita mensagens assinadas pela Meta ou enviadas com a senha do serviço de QR code. Pelo QR code, a sessão do WhatsApp fica guardada no banco: quem tiver acesso ao banco consegue usar o número, então mantenha o acesso restrito. Com a IA ligada, o histórico recente da conversa é enviado ao provedor de IA para gerar a resposta.</p>
             </section>
             {% if config %}
-                <form method="post" action="{% url 'whatsapp-settings-remove' %}" class="ai-disconnect" onsubmit="return confirm('Desconectar o WhatsApp e apagar o token do banco? As conversas continuam salvas.');">
+                <form method="post" action="{% url 'whatsapp-settings-remove' %}" class="ai-disconnect" onsubmit="return confirm('Apagar a conexão do WhatsApp do banco? As conversas continuam salvas.');">
                     {% csrf_token %}
-                    <button class="text-link text-danger row-action-button" type="submit">Desconectar e apagar credenciais</button>
+                    <button class="text-link text-danger row-action-button" type="submit">Apagar conexão e credenciais</button>
                 </form>
             {% endif %}
         </aside>
@@ -176,5 +258,56 @@
                 } catch (error) {}
             });
         });
+
+        // Mostra só os campos da forma de conexão escolhida.
+        (() => {
+            const radios = [...document.querySelectorAll('input[name="provedor"]')];
+            const atualizar = () => {
+                const valor = radios.find((r) => r.checked)?.value || "qrcode";
+                document.querySelectorAll("[data-secao]").forEach((secao) => { secao.hidden = secao.dataset.secao !== valor; });
+            };
+            radios.forEach((r) => r.addEventListener("change", atualizar));
+            atualizar();
+        })();
+
+        // QR code: consulta a situação a cada 3 s até conectar.
+        (() => {
+            const painel = document.querySelector("[data-qr-panel]");
+            if (!painel) return;
+            const $ = (sel) => painel.querySelector(sel);
+            const tons = { conectado: "success", aguardando_qr: "warning", reconectando: "info", desconectado: "neutral", erro: "danger" };
+            let intervalo = 3000;
+            const consultar = async () => {
+                let dados;
+                try {
+                    const resposta = await fetch(painel.dataset.statusUrl, { headers: { "X-Requested-With": "fetch" } });
+                    dados = await resposta.json();
+                } catch (erro) {
+                    dados = { status: "erro", status_texto: "Sem resposta", detalhe: "Não foi possível consultar o serviço." };
+                }
+                const badge = $("[data-qr-badge]");
+                badge.className = `badge badge-${tons[dados.status] || "neutral"}`;
+                badge.textContent = dados.status_texto || dados.status;
+                $("[data-qr-numero]").textContent = dados.status === "conectado" ? `${dados.numero}${dados.nome ? " · " + dados.nome : ""}` : "";
+                $("[data-qr-detalhe]").textContent = dados.detalhe || "";
+                const entrega = $("[data-qr-entrega]");
+                entrega.hidden = !(dados.status === "conectado" && dados.entrega);
+                if (dados.entrega) {
+                    entrega.textContent = dados.entrega.texto;
+                    entrega.className = `wa-qr-entrega ${dados.entrega.ok === false ? "is-erro" : dados.entrega.ok ? "is-ok" : ""}`;
+                }
+                const comQr = dados.status === "aguardando_qr" && dados.qr;
+                $("[data-qr-img]").hidden = !comQr;
+                if (comQr) $("[data-qr-img]").src = dados.qr;
+                $("[data-qr-vazio]").hidden = comQr;
+                $("[data-qr-vazio-texto]").textContent = dados.status === "conectado" ? "Celular conectado ✓" : (dados.status === "erro" ? "Serviço fora do ar" : "Clique em “Gerar QR code”");
+                $("[data-qr-passos]").hidden = dados.status === "conectado";
+                $("[data-qr-gerar]").hidden = dados.status === "conectado" || comQr;
+                $("[data-qr-desconectar]").hidden = dados.status !== "conectado";
+                intervalo = dados.status === "conectado" ? 10000 : 3000;
+                window.setTimeout(consultar, intervalo);
+            };
+            consultar();
+        })();
     </script>
 {% endblock %}

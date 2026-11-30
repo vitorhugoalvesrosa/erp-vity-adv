@@ -69,6 +69,50 @@ def whatsapp_verify(request):
 
 
 @csrf_exempt
+@require_http_methods(["POST"])
+def whatsapp_gateway_webhook(request):
+    """Mensagens do celular conectado por QR code, repassadas pelo serviço deploy/whatsapp-qr."""
+    cred = credenciais()
+    esperado = cred.gateway_token if cred.por_qrcode else ""
+    enviado = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+    if not esperado or not hmac.compare_digest(enviado.encode(), esperado.encode()):
+        return JsonResponse({"detail": "invalid token"}, status=403)
+    try:
+        payload = json.loads(request.body.decode("utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse({"detail": "invalid JSON"}, status=400)
+    if not isinstance(payload, dict):
+        return JsonResponse({"detail": "invalid payload"}, status=400)
+
+    if payload.get("evento") == "conexao":
+        _registrar_conexao_qr(cred.config, payload)
+        return JsonResponse({"received": True})
+    processar_webhook(payload)
+    return JsonResponse({"received": True})
+
+
+def _registrar_conexao_qr(config, payload):
+    if not config:
+        return
+    from django.utils import timezone
+
+    from .whatsapp import formatar_telefone
+
+    status = payload.get("status")
+    config.last_test_at = timezone.now()
+    config.last_test_ok = status == "conectado"
+    if status == "conectado":
+        config.display_phone_number = formatar_telefone(str(payload.get("numero", "")))[:30]
+        config.verified_name = str(payload.get("nome", ""))[:255]
+        config.last_test_message = f"Celular conectado: {config.display_phone_number}."
+    elif status == "bloqueado":
+        config.last_test_message = "O WhatsApp recusou a conexão deste número (possível bloqueio). Veja o celular."
+    else:
+        config.last_test_message = "O celular desconectou o ERP. Gere um novo QR code."
+    config.save()
+
+
+@csrf_exempt
 @require_http_methods(["GET", "POST"])
 def whatsapp_webhook(request):
     # A Meta usa a mesma URL para validar (GET) e para entregar os eventos (POST).
