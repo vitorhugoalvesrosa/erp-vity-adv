@@ -7174,3 +7174,8 @@ mark.pub-prazo {
         grid-template-columns: minmax(0, 1fr);
     }
 }
+
+.campo-obrigatorio {
+    color: var(--danger);
+    font-weight: 600;
+}

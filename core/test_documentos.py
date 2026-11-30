@@ -113,7 +113,12 @@ class DocumentosClienteTests(TestCase):
         self.assertContains(lista, "?depois=documentos")
         response = self.client.post(
             f"{reverse('record-create', args=['contas'])}?depois=documentos",
-            {"tipo_pessoa": "pf", "nome": "Carlos", "documento": "111.222.333-44", "status": "cliente", "uf": "rj"},
+            {
+                "tipo_pessoa": "pf", "nome": "Carlos", "documento": "111.222.333-44", "status": "cliente", "uf": "rj",
+                "email": "carlos@example.com", "telefone": "(21) 99999-0000", "nacionalidade": "brasileiro",
+                "estado_civil": "solteiro", "profissao": "engenheiro", "cep": "20040-020",
+                "endereco": "Av. Rio Branco, 1", "bairro": "Centro", "cidade": "Rio de Janeiro",
+            },
         )
         conta = Conta.objects.get(nome="Carlos")
         self.assertRedirects(response, reverse("cliente-documentos", args=[conta.pk]), fetch_redirect_response=False)
@@ -184,3 +189,60 @@ class DocumentosClienteTests(TestCase):
         declaracao = self.modelo("Declaração de hipossuficiência — pessoa física")
         pdf = PdfReader(BytesIO(self.gerar(self.pf, declaracao, formato="pdf").content))
         self.assertEqual(len(pdf.pages[0].images), 0)
+
+
+class ClienteCamposObrigatoriosTests(TestCase):
+    """Cadastro de cliente: tudo obrigatório, menos o RG."""
+
+    COMPLETO_PF = {
+        "tipo_pessoa": "pf", "nome": "Maria Souza", "documento": "123.456.789-01", "email": "maria@example.com",
+        "telefone": "(21) 98888-7777", "status": "cliente", "nacionalidade": "brasileira", "estado_civil": "casada",
+        "profissao": "professora", "cep": "20040020", "endereco": "Rua A, 10", "bairro": "Centro",
+        "cidade": "Rio de Janeiro", "uf": "RJ",
+    }
+
+    @classmethod
+    def setUpTestData(cls):
+        from core.access_control import MANAGER_GROUP, setup_access_groups
+        from django.contrib.auth import get_user_model
+
+        groups = setup_access_groups()
+        cls.user = get_user_model().objects.create_user("cliente-obrigatorio", password="x")
+        cls.user.groups.add(groups[MANAGER_GROUP])
+
+    def setUp(self):
+        self.client.force_login(self.user)
+
+    def erros(self, dados):
+        resposta = self.client.post(reverse("record-create", args=["contas"]), dados)
+        return set(resposta.context["form"].errors) if resposta.status_code == 200 else set()
+
+    def test_pessoa_fisica_completa_sem_rg_salva(self):
+        self.assertEqual(self.erros(self.COMPLETO_PF), set())
+        conta = Conta.objects.get(nome="Maria Souza")
+        self.assertEqual((conta.rg, conta.cep), ("", "20040-020"))
+
+    def test_campos_vazios_sao_recusados(self):
+        self.assertEqual(
+            self.erros({"tipo_pessoa": "pf", "status": "lead"}),
+            {"nome", "documento", "email", "telefone", "nacionalidade", "estado_civil", "profissao",
+             "cep", "endereco", "bairro", "cidade", "uf"},
+        )
+        self.assertIn("tipo_pessoa", self.erros({**self.COMPLETO_PF, "tipo_pessoa": ""}))
+
+    def test_pessoa_juridica_exige_representante_menos_o_rg(self):
+        dados = {**self.COMPLETO_PF, "tipo_pessoa": "pj", "documento": "12.345.678/0001-90",
+                 "nacionalidade": "", "estado_civil": "", "profissao": ""}
+        self.assertEqual(
+            self.erros(dados),
+            {"representante_nome", "representante_cpf", "representante_nacionalidade", "representante_estado_civil"},
+        )
+        dados.update(representante_nome="João", representante_cpf="111.222.333-44",
+                     representante_nacionalidade="brasileiro", representante_estado_civil="casado")
+        self.assertEqual(self.erros(dados), set())
+
+    def test_tela_mostra_asterisco_e_aviso(self):
+        pagina = self.client.get(reverse("record-create", args=["contas"]))
+        self.assertContains(pagina, "Só o RG pode ficar em branco")
+        self.assertContains(pagina, "campo-obrigatorio")
+        self.assertNotContains(pagina, ">Não informado<")
