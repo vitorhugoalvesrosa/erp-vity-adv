@@ -66,3 +66,11 @@ def ai_markdown(value):
     flush_paragraph()
     close_list()
     return mark_safe("".join(html))
+
+
+@register.filter
+def legivel(texto):
+    """Títulos de publicação todos em maiúsculas ficam com só a primeira letra maiúscula."""
+    from juridico.teor import titulo_legivel
+
+    return titulo_legivel(texto)
