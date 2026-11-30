@@ -5792,8 +5792,8 @@ body:has(.wa-composer, .wa-window-closed) .vity-window {
 
 .djen-texto {
     margin: 10px 0;
-    padding: 12px 14px;
-    max-height: 420px;
+    padding: 16px 18px;
+    max-height: 70vh;
     overflow: auto;
     background: var(--surface-2);
     border: 1px solid var(--border);
@@ -6705,4 +6705,12 @@ body:has(.wa-composer, .wa-window-closed) .vity-window {
     .proc-djen-status {
         margin-left: 0;
     }
+}
+
+.djen-texto p {
+    margin: 0 0 10px;
+}
+
+.djen-texto p:last-child {
+    margin-bottom: 0;
 }

@@ -5,7 +5,6 @@ EUA), aponte DJEN_BASE_URL para um ponto de acesso no Brasil — veja deploy/dje
 """
 
 import hashlib
-import html
 import json
 import time
 from datetime import date, timedelta
@@ -17,8 +16,8 @@ from urllib.request import Request, urlopen
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
-from django.utils.html import strip_tags
 
+from .teor import limpar_teor
 from .models import (
     Advogado,
     Processo,
@@ -194,7 +193,7 @@ def agrupar_por_processo(itens):
                     "tribunal": str(item.get("siglaTribunal") or "")[:30],
                     "orgao": str(item.get("nomeOrgao") or "")[:255],
                     "tipo": str(item.get("tipoComunicacao") or item.get("tipoDocumento") or "")[:120],
-                    "texto": str(item.get("texto") or ""),
+                    "texto": limpar_teor(item.get("texto")),
                     "link": link_item[:500] if link_item.startswith("https://") else "",
                     "advogados": "; ".join(f"{a['nome']} (OAB/{a['oab_uf']} {a['oab_numero']})" for a in citados)[:1000],
                 }
@@ -242,12 +241,7 @@ def _juntar(nomes):
 
 
 def _texto(item):
-    bruto = str(item.get("texto") or "")
-    # O DJEN manda o teor em HTML; na fila guardamos texto limpo, com quebras de linha.
-    for tag in ("<br>", "<br/>", "<br />", "</p>", "</div>"):
-        bruto = bruto.replace(tag, "\n").replace(tag.upper(), "\n")
-    linhas = [linha.strip() for linha in html.unescape(strip_tags(bruto)).splitlines()]
-    return "\n".join(linha for linha in linhas if linha)
+    return limpar_teor(item.get("texto"))
 
 
 def _djen_id(item, digitos, data, texto):
