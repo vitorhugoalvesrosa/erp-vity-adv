@@ -6863,3 +6863,314 @@ body:has(.wa-composer, .wa-window-closed) .vity-window {
         justify-content: flex-start;
     }
 }
+
+/* ---------- WhatsApp: celular conectado por QR code ---------- */
+
+.wa-qr-panel {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr);
+    align-items: start;
+    gap: 20px 28px;
+    margin-bottom: 16px;
+    padding: 20px;
+}
+
+.wa-qr-imagem {
+    display: grid;
+    place-items: center;
+    width: 240px;
+    aspect-ratio: 1;
+    max-width: 100%;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: #fff;
+    overflow: hidden;
+}
+
+.wa-qr-imagem img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.wa-qr-vazio {
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    padding: 16px;
+    color: var(--muted);
+    font-size: 13px;
+    text-align: center;
+}
+
+.wa-qr-vazio .icon {
+    width: 36px;
+    height: 36px;
+}
+
+.wa-qr-texto h2 {
+    margin: 0 0 6px;
+    font-size: 16px;
+}
+
+.wa-qr-status {
+    margin: 0 0 6px;
+}
+
+.wa-qr-acoes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+[data-secao][hidden] {
+    display: none !important;
+}
+
+@media (max-width: 640px) {
+    .wa-qr-panel {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .wa-qr-imagem {
+        justify-self: center;
+    }
+}
+
+.notice.wa-qr-aviso {
+    margin: 0 0 16px;
+}
+
+.wa-qr-entrega {
+    margin: 4px 0 0;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface-2);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+.wa-qr-entrega.is-ok {
+    border-color: color-mix(in srgb, var(--success) 35%, var(--border));
+    background: var(--success-soft);
+}
+
+.wa-qr-entrega.is-erro {
+    border-color: color-mix(in srgb, var(--danger) 35%, var(--border));
+    background: var(--danger-soft);
+}
+
+/* ---------- Publicação aberta: leitura organizada ---------- */
+
+.pub-subtitulo {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+}
+
+.pub-resumo {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0;
+    overflow: hidden;
+}
+
+.pub-fato {
+    display: grid;
+    align-content: start;
+    gap: 4px;
+    min-width: 0;
+    padding: 14px 18px;
+    border-right: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+}
+
+.pub-fato span:first-child {
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.pub-fato strong {
+    font-size: 14px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.pub-fato.is-prazo strong {
+    color: var(--danger);
+}
+
+.pub-fato-largo {
+    grid-column: span 2;
+}
+
+.pub-fato .badge {
+    justify-self: start;
+}
+
+.pub-teor {
+    padding: 0;
+    overflow: hidden;
+}
+
+.pub-teor-topo {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--border);
+}
+
+.pub-teor-topo h2 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 650;
+}
+
+.pub-cabecalho {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 8px 16px;
+    margin: 0;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-2);
+    font-size: 13px;
+}
+
+.pub-cabecalho dt {
+    color: var(--muted);
+    font-weight: 500;
+}
+
+.pub-cabecalho dd {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.pub-partes {
+    margin: 0;
+    padding-left: 18px;
+}
+
+.pub-teor-texto {
+    padding: 18px 20px;
+    font-size: 15px;
+    line-height: 1.7;
+}
+
+.pub-teor-texto p {
+    max-width: 75ch;
+    margin: 0 0 12px;
+}
+
+.pub-teor-texto p:last-child {
+    margin-bottom: 0;
+}
+
+mark.pub-prazo {
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: var(--warning-soft);
+    color: var(--text);
+    font-weight: 600;
+}
+
+.pub-advogados {
+    padding: 14px 20px 18px;
+    border-top: 1px solid var(--border);
+}
+
+.pub-advogados h3 {
+    margin: 0 0 8px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+}
+
+.pub-advogados ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.pub-advogados li {
+    padding: 4px 10px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface-2);
+    font-size: 12px;
+}
+
+.pub-advogados li.is-escritorio {
+    border-color: var(--brand);
+    background: var(--brand-soft);
+    color: var(--brand-text);
+    font-weight: 600;
+}
+
+.pub-lateral {
+    display: grid;
+    gap: 10px;
+    padding: 16px 20px;
+}
+
+.pub-lateral h2 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 650;
+}
+
+.pub-lateral > p {
+    margin: 0;
+    font-size: 13px;
+}
+
+.pub-dados {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 6px 14px;
+    margin: 0;
+    font-size: 13px;
+}
+
+.pub-dados dt {
+    color: var(--muted);
+}
+
+.pub-dados dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.pub-sem-processo {
+    border-color: color-mix(in srgb, var(--warning) 40%, var(--border));
+}
+
+.pub-lateral-acoes {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+}
+
+@media (max-width: 760px) {
+    .pub-resumo {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .pub-cabecalho {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
