@@ -9,9 +9,10 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from juridico.djen import DJENErro, configuracao_proxy, sincronizar_advogado
+from juridico.djen import DJENErro, sincronizar_advogado
 from juridico.models import Advogado, ProcessoEncontrado
 
 logger = logging.getLogger(__name__)
@@ -19,8 +20,9 @@ logger = logging.getLogger(__name__)
 PERIODOS = ((30, "Últimos 30 dias"), (90, "Últimos 3 meses"), (180, "Últimos 6 meses"), (365, "Último ano"))
 
 
-def _require(request, permission):
-    if not request.user.has_perm(permission):
+def _require(request, *permissions):
+    """Exige ao menos uma das permissões."""
+    if not any(request.user.has_perm(p) for p in permissions):
         raise PermissionDenied
 
 
@@ -43,33 +45,49 @@ def _link_cadastro(encontrado, advogado):
     return f"{reverse('record-create', args=['processos'])}?{query}"
 
 
+def processos_do_advogado(advogado_pk=None):
+    url = reverse("record-list", args=["processos"])
+    return f"{url}?{urlencode({'advogado': advogado_pk})}" if advogado_pk else url
+
+
 @login_required
 def advogado_detalhe(request, pk):
-    _require(request, "juridico.view_advogado")
+    """A consulta saiu da tela do advogado: os processos dele ficam em Processos, já filtrados."""
+    _require(request, "juridico.view_advogado", "juridico.view_processo")
     advogado = get_object_or_404(Advogado, pk=pk)
-    processos = advogado.processos.select_related("cliente").order_by("-atualizado_em")
-    novos = list(
-        advogado.processos_encontrados.filter(situacao=ProcessoEncontrado.Situacao.NOVO).prefetch_related("advogados")
+    return redirect(processos_do_advogado(advogado.pk))
+
+
+def buscar_e_avisar(request, advogado, dias):
+    """Busca a OAB no DJEN agora (na hora) e deixa o resultado em mensagens."""
+    try:
+        resumo = sincronizar_advogado(advogado, dias=dias)
+    except DJENErro as exc:
+        messages.error(request, f"{advogado.oab}: {exc}")
+        return None
+    except Exception as exc:  # nunca deixar a busca virar erro 500
+        logger.exception("Falha inesperada na busca do DJEN para o advogado %s", advogado.pk)
+        messages.error(
+            request,
+            f"Erro inesperado na busca ({type(exc).__name__}). Tente de novo; se repetir, verifique o log do Render.",
+        )
+        return None
+    if not resumo["processos"]:
+        messages.info(request, f"Nenhuma publicação da {advogado.oab} no período no DJEN.")
+        return resumo
+    texto = (
+        f"{advogado.nome}: {resumo['processos']} processo(s) em {resumo['publicacoes']} publicação(ões) — "
+        f"{resumo['vinculados']} já no ERP (vinculados ao advogado) e {resumo['novos']} ainda não cadastrados."
     )
-    for item in novos:
-        item.link_cadastro = _link_cadastro(item, advogado)
-    ignorados = advogado.processos_encontrados.filter(situacao=ProcessoEncontrado.Situacao.IGNORADO)
-    return render(
-        request,
-        "core/advogado_detalhe.html",
-        {
-            "page_title": advogado.nome,
-            "active_module": "advogados",
-            "advogado": advogado,
-            "processos": processos,
-            "novos": novos,
-            "ignorados": ignorados,
-            "periodos": PERIODOS,
-            "proxy_configurado": bool(configuracao_proxy()[0]),
-            "can_search": request.user.has_perm("juridico.change_advogado"),
-            "can_add_processo": request.user.has_perm("juridico.add_processo"),
-        },
-    )
+    if resumo.get("parceiros"):
+        texto += f" {resumo['parceiros']} vínculo(s) de parceiros/associados citados nas mesmas publicações."
+    novas = resumo.get("novas_publicacoes", 0)
+    if novas:
+        texto += f" {novas} publicação(ões) nova(s) entraram na fila de Publicações."
+    messages.success(request, texto)
+    if resumo.get("incompleto"):
+        messages.warning(request, "Havia mais publicações do que o limite de uma busca. Busque com um período menor.")
+    return resumo
 
 
 @login_required
@@ -82,36 +100,8 @@ def advogado_buscar_djen(request, pk):
     except ValueError:
         dias = 365
     dias = dias if dias in dict(PERIODOS) else 365
-    try:
-        resumo = sincronizar_advogado(advogado, dias=dias)
-    except DJENErro as exc:
-        messages.error(request, str(exc))
-    except Exception as exc:  # nunca deixar a busca virar erro 500
-        logger.exception("Falha inesperada na busca do DJEN para o advogado %s", advogado.pk)
-        messages.error(
-            request,
-            f"Erro inesperado na busca ({type(exc).__name__}). Tente de novo; se repetir, verifique o log do Render.",
-        )
-    else:
-        if not resumo["processos"]:
-            messages.info(request, f"Nenhuma publicação da {advogado.oab} no período no DJEN.")
-        else:
-            texto = (
-                f"{resumo['processos']} processo(s) encontrados em {resumo['publicacoes']} publicação(ões): "
-                f"{resumo['vinculados']} já estavam no ERP e foram vinculados, {resumo['novos']} ainda não cadastrados."
-            )
-            if resumo.get("parceiros"):
-                texto += f" {resumo['parceiros']} vínculo(s) de parceiros/associados citados nas mesmas publicações."
-            novas = resumo.get("novas_publicacoes", 0)
-            texto += (
-                f" {novas} publicação(ões) nova(s) entraram na fila de Publicações como não tratadas."
-                if novas
-                else " Nenhuma publicação nova: as encontradas já estavam na fila."
-            )
-            messages.success(request, texto)
-            if resumo.get("incompleto"):
-                messages.warning(request, "Havia mais publicações do que o limite de uma busca. Busque com um período menor.")
-    return redirect("advogado-detalhe", pk=advogado.pk)
+    buscar_e_avisar(request, advogado, dias)
+    return redirect(processos_do_advogado(advogado.pk))
 
 
 def _link_parceiro(outro):
@@ -123,7 +113,7 @@ def _link_parceiro(outro):
 @login_required
 def encontrado_consulta(request, pk):
     """Consulta salva de um processo achado no DJEN: dados, publicações na íntegra e advogados citados."""
-    _require(request, "juridico.view_advogado")
+    _require(request, "juridico.view_advogado", "juridico.view_processo")
     encontrado = get_object_or_404(ProcessoEncontrado.objects.select_related("processo"), pk=pk)
     advogados = list(encontrado.advogados.all())
     cadastrados = {(a.oab_numero, a.oab_uf): a for a in Advogado.objects.all()}
@@ -142,12 +132,13 @@ def encontrado_consulta(request, pk):
         "core/djen_consulta.html",
         {
             "page_title": encontrado.numero_cnj,
-            "active_module": "advogados",
+            "active_module": "processos",
             "encontrado": encontrado,
             "publicacoes": encontrado.publicacoes.all(),
             "advogados": advogados,
             "outros": outros,
             "advogado_origem": advogado_origem,
+            "voltar_advogado": voltar.isdigit() and advogado_origem and str(advogado_origem.pk) == voltar,
             "link_cadastro": (
                 _link_cadastro(encontrado, advogado_origem)
                 if advogado_origem and not encontrado.processo_id else ""
@@ -160,41 +151,18 @@ def encontrado_consulta(request, pk):
 
 @login_required
 def djen_consultas(request):
-    """Todos os processos já encontrados no DJEN, com busca por número, parte ou tribunal."""
-    _require(request, "juridico.view_advogado")
-    busca = (request.GET.get("q") or "").strip()[:100]
-    situacao = request.GET.get("situacao", "")
-    itens = ProcessoEncontrado.objects.prefetch_related("advogados").select_related("processo")
-    if busca:
-        from django.db.models import Q
-
-        itens = itens.filter(
-            Q(numero_cnj__icontains=busca) | Q(polo_ativo__icontains=busca) | Q(polo_passivo__icontains=busca)
-            | Q(tribunal__icontains=busca) | Q(classe__icontains=busca)
-        )
-    if situacao in ProcessoEncontrado.Situacao.values:
-        itens = itens.filter(situacao=situacao)
-    from django.core.paginator import Paginator
-
-    page_obj = Paginator(itens, 30).get_page(request.GET.get("page"))
-    return render(
-        request,
-        "core/djen_consultas.html",
-        {
-            "page_title": "Processos encontrados no DJEN",
-            "active_module": "advogados",
-            "page_obj": page_obj,
-            "busca": busca,
-            "situacao": situacao,
-            "situacoes": ProcessoEncontrado.Situacao.choices,
-        },
-    )
+    """Página antiga: os encontrados no DJEN agora ficam na tela de Processos."""
+    _require(request, "juridico.view_advogado", "juridico.view_processo")
+    params = {"situacao": "djen"}
+    if request.GET.get("q"):
+        params["q"] = request.GET["q"][:100]
+    return redirect(f"{reverse('record-list', args=['processos'])}?{urlencode(params)}")
 
 
 @login_required
 @require_POST
 def encontrado_situacao(request, pk):
-    _require(request, "juridico.change_advogado")
+    _require(request, "juridico.change_advogado", "juridico.change_processo")
     encontrado = get_object_or_404(ProcessoEncontrado, pk=pk)
     acao = request.POST.get("acao")
     if acao == "ignorar" and encontrado.situacao == ProcessoEncontrado.Situacao.NOVO:
@@ -202,6 +170,9 @@ def encontrado_situacao(request, pk):
     elif acao == "restaurar" and encontrado.situacao == ProcessoEncontrado.Situacao.IGNORADO:
         encontrado.situacao = ProcessoEncontrado.Situacao.NOVO
     encontrado.save(update_fields=["situacao", "atualizado_em"])
+    destino = request.POST.get("next", "")
+    if destino and url_has_allowed_host_and_scheme(destino, {request.get_host()}, request.is_secure()):
+        return redirect(destino)
     voltar = request.POST.get("advogado", "")
     if voltar.isdigit():
         return redirect("advogado-detalhe", pk=int(voltar))

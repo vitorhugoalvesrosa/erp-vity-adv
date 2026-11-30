@@ -5,7 +5,6 @@ EUA), aponte DJEN_BASE_URL para um ponto de acesso no Brasil — veja deploy/dje
 """
 
 import hashlib
-import html
 import json
 import time
 from datetime import date, timedelta
@@ -17,8 +16,8 @@ from urllib.request import Request, urlopen
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
-from django.utils.html import strip_tags
 
+from .teor import limpar_teor
 from .models import (
     Advogado,
     Processo,
@@ -194,7 +193,7 @@ def agrupar_por_processo(itens):
                     "tribunal": str(item.get("siglaTribunal") or "")[:30],
                     "orgao": str(item.get("nomeOrgao") or "")[:255],
                     "tipo": str(item.get("tipoComunicacao") or item.get("tipoDocumento") or "")[:120],
-                    "texto": str(item.get("texto") or ""),
+                    "texto": limpar_teor(item.get("texto")),
                     "link": link_item[:500] if link_item.startswith("https://") else "",
                     "advogados": "; ".join(f"{a['nome']} (OAB/{a['oab_uf']} {a['oab_numero']})" for a in citados)[:1000],
                 }
@@ -233,17 +232,16 @@ def advogados_citados(item):
     return citados
 
 
+def _separar(texto):
+    return {nome.strip() for nome in (texto or "").split(", ") if nome.strip()}
+
+
 def _juntar(nomes):
     return ", ".join(sorted(nomes))[:500]
 
 
 def _texto(item):
-    bruto = str(item.get("texto") or "")
-    # O DJEN manda o teor em HTML; na fila guardamos texto limpo, com quebras de linha.
-    for tag in ("<br>", "<br/>", "<br />", "</p>", "</div>"):
-        bruto = bruto.replace(tag, "\n").replace(tag.upper(), "\n")
-    linhas = [linha.strip() for linha in html.unescape(strip_tags(bruto)).splitlines()]
-    return "\n".join(linha for linha in linhas if linha)
+    return limpar_teor(item.get("texto"))
 
 
 def _djen_id(item, digitos, data, texto):
@@ -315,14 +313,16 @@ def sincronizar_advogado(advogado: Advogado, dias=365, espera=time.sleep):
     with transaction.atomic():
         for digitos, info in encontrados.items():
             registro, _ = ProcessoEncontrado.objects.get_or_create(numero_cnj=info["numero_cnj"])
-            registro.tribunal = info.get("tribunal", "")
-            registro.orgao = info.get("orgao", "")
-            registro.classe = info.get("classe", "")
-            registro.polo_ativo = _juntar(info["ativo"])
-            registro.polo_passivo = _juntar(info["passivo"])
-            registro.ultima_publicacao = info["data"]
-            registro.total_publicacoes = info["total"]
-            registro.link = info.get("link", "")
+            registro.tribunal = info.get("tribunal") or registro.tribunal
+            registro.orgao = info.get("orgao") or registro.orgao
+            registro.classe = info.get("classe") or registro.classe
+            # Soma ao que já existia: a atualização diária só lê os últimos dias.
+            registro.polo_ativo = _juntar(info["ativo"] | _separar(registro.polo_ativo))
+            registro.polo_passivo = _juntar(info["passivo"] | _separar(registro.polo_passivo))
+            if not registro.ultima_publicacao or (info["data"] and info["data"] >= registro.ultima_publicacao):
+                registro.ultima_publicacao = info["data"]
+                registro.link = info.get("link", "") or registro.link
+            registro.total_publicacoes = max(registro.total_publicacoes or 0, info["total"])
             outros = {
                 (o["oab_numero"], o["oab_uf"]): o for o in registro.outros_advogados or [] if isinstance(o, dict)
             }
@@ -348,6 +348,10 @@ def sincronizar_advogado(advogado: Advogado, dias=365, espera=time.sleep):
                 PublicacaoDJEN.objects.update_or_create(
                     djen_id=pub["djen_id"], defaults={**pub, "encontrado": registro}
                 )
+            if info["publicacoes"]:
+                total_salvo = registro.publicacoes.count()
+                if total_salvo > registro.total_publicacoes:
+                    ProcessoEncontrado.objects.filter(pk=registro.pk).update(total_publicacoes=total_salvo)
         # Cada comunicação nova também entra na fila de Publicações como não tratada.
         resumo["novas_publicacoes"] = salvar_publicacoes(itens, advogado, existentes)
     mensagem = f"{resumo['processos']} processo(s) em {resumo['publicacoes']} publicação(ões)"

@@ -97,22 +97,26 @@ ARTIGOS = [
     Artigo(
         "processos",
         "Cadastrar e acompanhar processos",
-        "Em Processos, clique em “Novo processo” e informe o número CNJ, cliente, tribunal, área, responsável e "
-        "advogados. Na lista, “Ficha” abre o resumo do caso: movimentações, prazos abertos, audiências, peças, "
-        "atendimentos, honorários e despesas. Com a IA ligada, a ficha gera um resumo do processo.",
+        "Em Processos ficam os processos do ERP e os encontrados no DJEN pelas OABs dos advogados cadastrados, "
+        "com o nome do advogado de cada um. Ao cadastrar a OAB de um advogado, o ERP busca sozinho os processos "
+        "dele (último ano) e depois atualiza uma vez por dia. Use a pesquisa (número CNJ, parte, cliente, advogado, "
+        "OAB, tribunal ou classe), os filtros e as abas Todos, No ERP, Encontrados no DJEN e Ignorados. Nos "
+        "encontrados, “Ver publicações” mostra a íntegra, “Cadastrar” abre o processo preenchido e “Ignorar” tira "
+        "da lista. “Ficha” abre o resumo do caso: movimentações, prazos, audiências, peças e honorários.",
         perm="juridico.view_processo",
-        palavras="processo cnj cadastrar novo ficha caso movimentacao resumo tribunal vara",
+        palavras="processo cnj cadastrar novo ficha caso movimentacao resumo tribunal vara pesquisar buscar "
+        "djen oab advogado encontrados ignorar automatico",
         **_modulo("processos"),
     ),
     Artigo(
         "advogados-djen",
         "Advogados e busca de processos no DJEN",
         "Em Advogados, cadastre cada advogado com OAB e UF e marque se é principal, associado ou parceiro (com "
-        "telefone, e-mail e dados bancários). Na ficha do advogado, “Buscar processos” consulta o DJEN: os que já "
-        "existem no sistema são vinculados e os novos ficam listados para cadastrar ou ignorar. Clique no número "
-        "do processo para ver a consulta salva, com o texto das publicações, sem abrir o site do tribunal. Os "
-        "outros advogados citados nas mesmas publicações aparecem ali; use “Cadastrar como parceiro” e, nas "
-        "próximas buscas, eles também são vinculados ao processo. “Consultas salvas” lista tudo o que já foi encontrado.",
+        "telefone, e-mail e dados bancários). Ao salvar a OAB, o ERP busca sozinho no DJEN os processos dele e "
+        "eles aparecem na tela Processos, com o nome do advogado. Para buscar de novo, use “Buscar no DJEN” na "
+        "tela Processos (um advogado ou todos). Em Advogados, “Processos” abre a tela Processos já filtrada pelo "
+        "advogado. Os outros advogados citados nas publicações aparecem na consulta de cada processo; use "
+        "“Cadastrar como parceiro” e, nas próximas buscas, eles também são vinculados.",
         perm="juridico.view_advogado",
         palavras="advogado oab djen buscar processos parceiro associado principal comunicacao diario consulta publicacao banco",
         **_modulo("advogados"),

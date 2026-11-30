@@ -146,9 +146,10 @@ class AdvogadosTests(TestCase):
         )
         encontrado.advogados.add(self.advogado)
         self.client.force_login(self.manager)
-        ficha = self.client.get(reverse("advogado-detalhe", args=[self.advogado.pk]))
+        # A ficha do advogado leva para Processos, já filtrada por ele.
+        ficha = self.client.get(reverse("advogado-detalhe", args=[self.advogado.pk]), follow=True)
         self.assertContains(ficha, CNJ_NOVO)
-        link = next(i.link_cadastro for i in ficha.context["novos"])
+        link = next(linha["link_cadastro"] for linha in ficha.context["page_obj"] if linha["origem"] == "djen")
         formulario = self.client.get(link)
         self.assertContains(formulario, f'value="{CNJ_NOVO}"')
         self.assertEqual(formulario.context["form"].initial["advogados"], [str(self.advogado.pk)])
@@ -180,12 +181,14 @@ class AdvogadosTests(TestCase):
         encontrado.refresh_from_db()
         self.assertEqual(encontrado.situacao, "novo")
 
-    def test_operador_ve_a_ficha_mas_nao_busca(self):
+    def test_operador_ve_os_processos_mas_nao_busca(self):
         self.client.force_login(self.operator)
-        ficha = self.client.get(reverse("advogado-detalhe", args=[self.advogado.pk]))
-        self.assertEqual(ficha.status_code, 200)
-        self.assertNotContains(ficha, "Buscar processos")
+        lista = self.client.get(reverse("record-list", args=["processos"]))
+        self.assertEqual(lista.status_code, 200)
+        self.assertNotContains(lista, reverse("processos-buscar-djen"))
         response = self.client.post(reverse("advogado-buscar-djen", args=[self.advogado.pk]))
+        self.assertEqual(response.status_code, 403)
+        response = self.client.post(reverse("processos-buscar-djen"), {"advogado": self.advogado.pk})
         self.assertEqual(response.status_code, 403)
 
     def test_formatar_cnj(self):
