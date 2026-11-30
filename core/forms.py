@@ -118,9 +118,27 @@ class ContaForm(ERPModelForm):
         labels = {"nome": "Nome / razão social", "documento": "CPF / CNPJ", "tipo_pessoa": "Tipo de pessoa"}
         widgets = {"uf": forms.Select(choices=[("", "—"), *UFS])}
 
+    # Tudo é obrigatório no cadastro do cliente, menos o RG (do cliente e do representante).
+    OBRIGATORIOS = ("nome", "documento", "email", "telefone", "status", "cep", "endereco", "bairro", "cidade", "uf")
+    OBRIGATORIOS_PF = ("nacionalidade", "estado_civil", "profissao")
+    OBRIGATORIOS_PJ = (
+        "representante_nome", "representante_cpf", "representante_nacionalidade", "representante_estado_civil"
+    )
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["tipo_pessoa"].required = False
+        self.fields["tipo_pessoa"].required = True
+        self.fields["tipo_pessoa"].choices = [
+            ("", "Selecione"),
+            *[c for c in Conta.TipoPessoa.choices if c[0] != Conta.TipoPessoa.NAO_INFORMADO],
+        ]
+        if self.instance.pk and self.instance.tipo_pessoa == Conta.TipoPessoa.NAO_INFORMADO:
+            self.initial["tipo_pessoa"] = ""
+        for nome in self.OBRIGATORIOS:
+            self.fields[nome].required = True
+        # Obrigatórios só para o tipo escolhido (a tela mostra um grupo ou o outro).
+        for nome in (*self.OBRIGATORIOS_PF, *self.OBRIGATORIOS_PJ):
+            self.fields[nome].obrigatorio_condicional = True
         self.fields["documento"].help_text = "Só os números ou com pontuação."
         for nome in ("estado_civil", "representante_estado_civil"):
             self.fields[nome].widget.attrs["list"] = "opcoes-estado-civil"
@@ -134,8 +152,19 @@ class ContaForm(ERPModelForm):
 
     def clean(self):
         cleaned = super().clean()
-        tipo = cleaned.get("tipo_pessoa") or Conta.TipoPessoa.NAO_INFORMADO
-        cleaned["tipo_pessoa"] = tipo
+        tipo = cleaned.get("tipo_pessoa")
+        obrigatorios = {Conta.TipoPessoa.PF: self.OBRIGATORIOS_PF, Conta.TipoPessoa.PJ: self.OBRIGATORIOS_PJ}
+        for nome in obrigatorios.get(tipo, ()):
+            if not (cleaned.get(nome) or "").strip():
+                self.add_error(nome, "Este campo é obrigatório.")
+        cep = "".join(ch for ch in cleaned.get("cep") or "" if ch.isdigit())
+        if cleaned.get("cep") and len(cep) != 8:
+            self.add_error("cep", "O CEP precisa ter 8 dígitos.")
+        elif cep:
+            cleaned["cep"] = f"{cep[:5]}-{cep[5:]}"
+        telefone = "".join(ch for ch in cleaned.get("telefone") or "" if ch.isdigit())
+        if cleaned.get("telefone") and len(telefone) < 10:
+            self.add_error("telefone", "Informe o telefone com DDD.")
         digitos = "".join(ch for ch in cleaned.get("documento") or "" if ch.isdigit())
         if tipo == Conta.TipoPessoa.PF and digitos and len(digitos) != 11:
             self.add_error("documento", "CPF precisa ter 11 dígitos.")
