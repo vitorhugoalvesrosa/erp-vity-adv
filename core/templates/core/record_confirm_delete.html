@@ -13,7 +13,7 @@
         <p>O registro <strong>{{ instance }}</strong> será removido permanentemente. Registros relacionados também podem ser excluídos.</p>
         <form method="post" class="form-actions">
             {% csrf_token %}
-            <a class="button button-secondary" href="{% url 'record-list' module=active_module %}">Manter registro</a>
+            <a class="button button-secondary" href="{% if active_module == 'prazos' or active_module == 'tarefas' %}{% url 'record-edit' module=active_module pk=instance.pk %}{% else %}{% url 'record-list' module=active_module %}{% endif %}">Manter registro</a>
             <button class="button button-danger" type="submit">Sim, excluir</button>
         </form>
     </section>

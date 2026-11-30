@@ -106,18 +106,8 @@
                         </a>
                     {% endif %}
                     {% if perms.juridico.view_audiencia or perms.juridico.view_prazo or perms.juridico.view_tarefa %}
-                        <a class="nav-link {% if active_module == 'agenda' %}is-active{% endif %}" href="{% url 'agenda' %}">
+                        <a class="nav-link {% if active_module == 'agenda' or active_module == 'prazos' or active_module == 'tarefas' or active_module == 'kanban' %}is-active{% endif %}" href="{% url 'agenda' %}">
                             <svg class="nav-icon" aria-hidden="true"><use href="#icon-calendar"></use></svg> Agenda
-                        </a>
-                    {% endif %}
-                    {% if perms.juridico.view_prazo %}
-                        <a class="nav-link {% if active_module == 'prazos' %}is-active{% endif %}" href="{% url 'record-list' module='prazos' %}">
-                            <svg class="nav-icon" aria-hidden="true"><use href="#icon-calendar"></use></svg> Prazos
-                        </a>
-                    {% endif %}
-                    {% if perms.juridico.view_tarefa %}
-                        <a class="nav-link {% if active_module == 'tarefas' or active_module == 'kanban' %}is-active{% endif %}" href="{% url 'record-list' module='tarefas' %}">
-                            <svg class="nav-icon" aria-hidden="true"><use href="#icon-calendar"></use></svg> Agenda e tarefas
                         </a>
                     {% endif %}
                     {% if perms.juridico.view_audiencia %}

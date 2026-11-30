@@ -35,7 +35,10 @@
                 {% endfor %}
             </div>
             <div class="form-actions">
-                <a class="button button-secondary" href="{% url 'record-list' module=active_module %}">Cancelar</a>
+                {% if instance and active_module == "prazos" and perms.juridico.delete_prazo or instance and active_module == "tarefas" and perms.juridico.delete_tarefa %}
+                    <a class="text-link text-danger form-actions-excluir" href="{% url 'record-delete' module=active_module pk=instance.pk %}">Excluir</a>
+                {% endif %}
+                <a class="button button-secondary" href="{% if active_module == 'prazos' or active_module == 'tarefas' %}{% url 'agenda' %}{% else %}{% url 'record-list' module=active_module %}{% endif %}">Cancelar</a>
                 <button class="button" type="submit">{% if instance %}Salvar alterações{% else %}Criar registro{% endif %}</button>
             </div>
         </form>

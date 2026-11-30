@@ -71,7 +71,7 @@
                     <header class="day-card-header">
                         <span class="stat-symbol tone-blue"><svg class="icon" aria-hidden="true"><use href="#icon-check"></use></svg></span>
                         <div><h2>Tarefas de hoje</h2><p>{% if agenda.tarefas_atrasadas %}{{ agenda.tarefas_atrasadas }} atrasada{{ agenda.tarefas_atrasadas|pluralize }}{% else %}Nenhuma atrasada{% endif %}</p></div>
-                        <a class="text-link" href="{% url 'record-list' module='tarefas' %}">Ver todas</a>
+                        <a class="text-link" href="{% url 'agenda' %}?visao=lista&tipo=tarefas">Ver na agenda</a>
                     </header>
                     <ul class="mini-list">
                         {% for tarefa in agenda.tarefas_hoje %}
@@ -90,7 +90,7 @@
                     <header class="day-card-header">
                         <span class="stat-symbol tone-amber"><svg class="icon" aria-hidden="true"><use href="#icon-alert"></use></svg></span>
                         <div><h2>Prazos</h2><p>{% if agenda.prazos_vencidos_total %}{{ agenda.prazos_vencidos_total }} vencido{{ agenda.prazos_vencidos_total|pluralize }}{% else %}Nenhum vencido{% endif %}</p></div>
-                        <a class="text-link" href="{% url 'record-list' module='prazos' %}">Ver todos</a>
+                        <a class="text-link" href="{% url 'agenda' %}?visao=lista&tipo=prazos">Ver na agenda</a>
                     </header>
                     <ul class="mini-list">
                         {% for prazo in agenda.prazos_vencidos %}
@@ -168,9 +168,9 @@
                     </a>
                 {% endif %}
                 {% if perms.juridico.view_prazo %}
-                    <a class="quick-link" href="{% url 'record-list' module='prazos' %}">
+                    <a class="quick-link" href="{% url 'agenda' %}?visao=lista">
                         <span class="quick-icon"><svg class="icon" aria-hidden="true"><use href="#icon-calendar"></use></svg></span>
-                        <span><strong>Prazos processuais</strong><small>Vencimentos e responsáveis</small></span>
+                        <span><strong>Agenda</strong><small>Prazos, tarefas e audiências</small></span>
                         <svg class="icon chevron" aria-hidden="true"><use href="#icon-chevron-right"></use></svg>
                     </a>
                 {% endif %}

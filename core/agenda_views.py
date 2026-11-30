@@ -3,15 +3,20 @@
 import calendar
 from datetime import date, datetime, time, timedelta
 
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.shortcuts import render
+from django.db.models import Q
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme, urlencode
+from django.views.decorators.http import require_POST
 
 from juridico.models import Audiencia, Prazo, Tarefa
 
-VISOES = (("dia", "Dia"), ("semana", "Semana"), ("mes", "Mês"))
+VISOES = (("lista", "Lista"), ("dia", "Dia"), ("semana", "Semana"), ("mes", "Mês"))
+PROXIMOS_DIAS = 30
 DIAS_SEMANA = ("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")
 MESES = (
     "janeiro", "fevereiro", "março", "abril", "maio", "junho",
@@ -49,6 +54,108 @@ def _titulo(visao, referencia, inicio, fim):
     return f"{MESES[referencia.month - 1].capitalize()} de {referencia.year}"
 
 
+def url_agenda(**params):
+    """Endereço da Agenda com filtros (usado no lugar das antigas telas de Prazos e de Tarefas)."""
+    limpos = [(k, v) for k, v in params.items() if v not in (None, "", [])]
+    pares = []
+    for chave, valor in limpos:
+        pares += [(chave, v) for v in valor] if isinstance(valor, (list, tuple)) else [(chave, valor)]
+    return reverse("agenda") + (f"?{urlencode(pares)}" if pares else "")
+
+
+def _evento_prazo(item, hoje):
+    aberto = item.status == Prazo.Status.ABERTO
+    return {
+        "tipo": "prazo", "rotulo": "Prazo", "pk": item.pk, "data": item.data_vencimento, "hora": "",
+        "titulo": item.titulo, "detalhe": item.processo.numero_cnj if item.processo_id else "",
+        "responsavel": item.responsavel, "status": item.get_status_display(),
+        "atrasado": aberto and item.data_vencimento < hoje, "concluido": not aberto, "pode_concluir": aberto,
+        "url": reverse("record-edit", kwargs={"module": "prazos", "pk": item.pk}), "ordem": time.min,
+    }
+
+
+def _evento_tarefa(item, hoje):
+    aberta = item.status in (Tarefa.Status.PENDENTE, Tarefa.Status.EM_ANDAMENTO)
+    return {
+        "tipo": "tarefa", "rotulo": "Tarefa", "pk": item.pk, "data": item.vencimento, "hora": "",
+        "titulo": item.titulo, "detalhe": item.processo.numero_cnj if item.processo_id else "",
+        "responsavel": item.responsavel, "status": item.get_status_display(),
+        "atrasado": aberta and item.vencimento is not None and item.vencimento < hoje, "concluido": not aberta,
+        "pode_concluir": aberta, "prioridade": item.get_prioridade_display(), "urgente": item.prioridade in ("alta", "urgente"),
+        "recorrencia": item.get_recorrencia_display() if item.recorrente else "",
+        "url": reverse("record-edit", kwargs={"module": "tarefas", "pk": item.pk}), "ordem": time.min,
+    }
+
+
+def _evento_audiencia(item):
+    local = timezone.localtime(item.data_hora)
+    return {
+        "tipo": "audiencia", "rotulo": "Atendimento" if item.tipo == "atendimento" else "Audiência", "pk": item.pk,
+        "data": local.date(), "hora": local.strftime("%H:%M"), "titulo": item.titulo,
+        "detalhe": item.processo.numero_cnj if item.processo_id else (item.cliente.nome if item.cliente_id else ""),
+        "responsavel": item.responsavel, "status": item.get_status_display(), "atrasado": False,
+        "concluido": item.status != Audiencia.Status.AGENDADA, "pode_concluir": False,
+        "modalidade": item.get_modalidade_display(), "link_video": item.link_video,
+        "url": reverse("record-edit", kwargs={"module": "audiencias", "pk": item.pk}), "ordem": local.time(),
+    }
+
+
+def _pendencias(user, pode, tipos, somente_meus, busca, hoje):
+    """Visão Lista: em atraso, hoje, próximos dias e tarefas sem data (só o que está em aberto)."""
+    ate = hoje + timedelta(days=PROXIMOS_DIAS)
+    eventos = []
+    texto = Q()
+    if busca:
+        texto = Q(titulo__icontains=busca) | Q(processo__numero_cnj__icontains=busca) | Q(processo__titulo__icontains=busca)
+    if pode["prazos"] and "prazos" in tipos:
+        qs = Prazo.objects.select_related("processo", "responsavel").filter(
+            status=Prazo.Status.ABERTO, data_vencimento__lte=ate
+        ).filter(texto)
+        if somente_meus:
+            qs = qs.filter(responsavel=user)
+        eventos += [_evento_prazo(p, hoje) for p in qs]
+    if pode["tarefas"] and "tarefas" in tipos:
+        qs = Tarefa.objects.select_related("processo", "responsavel").filter(
+            status__in=[Tarefa.Status.PENDENTE, Tarefa.Status.EM_ANDAMENTO]
+        ).filter(Q(vencimento__lte=ate) | Q(vencimento__isnull=True)).filter(texto)
+        if somente_meus:
+            qs = qs.filter(responsavel=user)
+        eventos += [_evento_tarefa(t, hoje) for t in qs]
+    if pode["audiencias"] and "audiencias" in tipos:
+        tz = timezone.get_current_timezone()
+        qs = Audiencia.objects.select_related("processo", "responsavel", "cliente").filter(
+            status=Audiencia.Status.AGENDADA,
+            data_hora__gte=timezone.make_aware(datetime.combine(hoje, time.min), tz),
+            data_hora__lt=timezone.make_aware(datetime.combine(ate + timedelta(days=1), time.min), tz),
+        ).filter(texto)
+        if somente_meus:
+            qs = qs.filter(responsavel=user)
+        eventos += [_evento_audiencia(a) for a in qs]
+
+    grupos = [
+        ("atraso", "Em atraso", [e for e in eventos if e["data"] and e["data"] < hoje]),
+        ("hoje", "Hoje", [e for e in eventos if e["data"] == hoje]),
+        ("proximos", f"Próximos {PROXIMOS_DIAS} dias", [e for e in eventos if e["data"] and e["data"] > hoje]),
+        ("sem_data", "Tarefas sem data", [e for e in eventos if not e["data"]]),
+    ]
+    for _, _, itens in grupos:
+        itens.sort(key=lambda e: (e["data"] or date.max, e["ordem"], e["tipo"], e["titulo"]))
+    return [{"chave": c, "titulo": t, "itens": i} for c, t, i in grupos if i]
+
+
+def _em_atraso(user, pode, somente_meus, hoje):
+    total = 0
+    if pode["prazos"]:
+        qs = Prazo.objects.filter(status=Prazo.Status.ABERTO, data_vencimento__lt=hoje)
+        total += (qs.filter(responsavel=user) if somente_meus else qs).count()
+    if pode["tarefas"]:
+        qs = Tarefa.objects.filter(
+            status__in=[Tarefa.Status.PENDENTE, Tarefa.Status.EM_ANDAMENTO], vencimento__lt=hoje
+        )
+        total += (qs.filter(responsavel=user) if somente_meus else qs).count()
+    return total
+
+
 @login_required
 def agenda(request):
     user = request.user
@@ -60,6 +167,7 @@ def agenda(request):
     if not any(pode.values()):
         raise PermissionDenied
     visao = request.GET.get("visao") if request.GET.get("visao") in dict(VISOES) else "semana"
+    busca = (request.GET.get("q") or "").strip()[:100]
     hoje = timezone.localdate()
     try:
         referencia = date.fromisoformat(request.GET.get("data", ""))
@@ -67,7 +175,8 @@ def agenda(request):
         referencia = hoje
     somente_meus = request.GET.get("meus") == "1"
     tipos = [t for t in request.GET.getlist("tipo") if t in pode] or [t for t, ok in pode.items() if ok]
-    inicio, fim = _periodo(visao, referencia)
+    inicio, fim = _periodo("semana" if visao == "lista" else visao, referencia)
+    pendencias = _pendencias(user, pode, tipos, somente_meus, busca, hoje) if visao == "lista" else []
 
     eventos = {}
 
@@ -128,16 +237,31 @@ def agenda(request):
     semanas = [dias[i:i + 7] for i in range(0, len(dias), 7)] if visao == "mes" else []
     anterior, proximo = _navegacao(visao, referencia)
     total = sum(len(d["eventos"]) for d in dias if not d["fora_do_mes"])
+    if visao == "lista":
+        titulo = "Pendências"
+    else:
+        titulo = _titulo(visao, referencia, inicio, fim)
     return render(
         request,
         "core/agenda.html",
         {
             "page_title": "Agenda",
             "active_module": "agenda",
+            "pendencias": pendencias,
+            "total_lista": sum(len(g["itens"]) for g in pendencias),
+            "busca": busca,
+            "em_atraso": _em_atraso(user, pode, somente_meus, hoje),
+            "url_atraso": url_agenda(visao="lista", meus="1" if somente_meus else ""),
+            "voltar": request.get_full_path(),
+            "pode_concluir": {
+                "prazo": user.has_perm("juridico.change_prazo"),
+                "tarefa": user.has_perm("juridico.change_tarefa"),
+            },
+            "pode_quadro": pode["tarefas"],
             "visao": visao,
             "visoes": VISOES,
             "referencia": referencia,
-            "titulo_periodo": _titulo(visao, referencia, inicio, fim),
+            "titulo_periodo": titulo,
             "dias": dias,
             "semanas": semanas,
             "dias_semana": DIAS_SEMANA,
@@ -159,3 +283,33 @@ def agenda(request):
             ],
         },
     )
+
+
+@login_required
+@require_POST
+def concluir(request, tipo, pk):
+    """Botão "Concluir" da Agenda para prazos e tarefas (tarefa recorrente gera a próxima)."""
+    destino = request.POST.get("next", "")
+    if not (destino and url_has_allowed_host_and_scheme(destino, {request.get_host()}, request.is_secure())):
+        destino = url_agenda(visao="lista")
+    if tipo == "prazo":
+        if not request.user.has_perm("juridico.change_prazo"):
+            raise PermissionDenied
+        prazo = get_object_or_404(Prazo, pk=pk)
+        prazo.status = Prazo.Status.CONCLUIDO
+        prazo.save(update_fields=["status"])
+        messages.success(request, f"Prazo “{prazo.titulo}” concluído.")
+    elif tipo == "tarefa":
+        if not request.user.has_perm("juridico.change_tarefa"):
+            raise PermissionDenied
+        tarefa = get_object_or_404(Tarefa, pk=pk)
+        tarefa.status = Tarefa.Status.CONCLUIDA
+        tarefa.concluida_em = timezone.now()
+        tarefa.save(update_fields=["status", "concluida_em"])
+        messages.success(request, f"Tarefa “{tarefa.titulo}” concluída.")
+        proxima = getattr(tarefa, "proxima_ocorrencia", None)
+        if proxima:
+            messages.info(request, f"Tarefa recorrente: a próxima foi agendada para {proxima.vencimento:%d/%m/%Y}.")
+    else:
+        raise PermissionDenied
+    return redirect(destino)

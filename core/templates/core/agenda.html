@@ -5,26 +5,38 @@
         <div>
             <p class="eyebrow">Jurídico · Agenda</p>
             <h1>{{ titulo_periodo }}</h1>
-            <p>{{ total }} compromisso{{ total|pluralize }} no período: audiências, prazos e tarefas.</p>
+            <p>{% if visao == "lista" %}{{ total_lista }} pendência{{ total_lista|pluralize }}: o que está em atraso, hoje e nos próximos dias.{% else %}{{ total }} compromisso{{ total|pluralize }} no período: audiências, prazos e tarefas.{% endif %}</p>
         </div>
         <div class="page-heading-actions">
-            {% for rotulo, url in links_novos %}<a class="button button-secondary" href="{{ url }}"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg> {{ rotulo }}</a>{% endfor %}
+            {% if pode_quadro %}<a class="button button-secondary" href="{% url 'kanban' %}">Quadro de tarefas</a>{% endif %}
+            {% for rotulo, url in links_novos %}<a class="button {% if forloop.last %}{% else %}button-secondary{% endif %}" href="{{ url }}"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg> {{ rotulo }}</a>{% endfor %}
         </div>
     </header>
 
+    {% if em_atraso and visao != "lista" %}
+        <a class="notice notice-warning agenda-atraso" href="{{ url_atraso }}"><strong>{{ em_atraso }} em atraso</strong> (prazos e tarefas vencidos). Ver a lista →</a>
+    {% endif %}
+
     <form class="agenda-toolbar panel" method="get">
         <input type="hidden" name="visao" value="{{ visao }}">
-        <div class="agenda-nav">
-            <a class="button button-secondary" href="?visao={{ visao }}&data={{ anterior|date:'Y-m-d' }}{% if somente_meus %}&meus=1{% endif %}{% for t in tipos %}&tipo={{ t }}{% endfor %}" aria-label="Período anterior">‹</a>
-            <a class="button button-secondary" href="?visao={{ visao }}&data={{ hoje|date:'Y-m-d' }}{% if somente_meus %}&meus=1{% endif %}{% for t in tipos %}&tipo={{ t }}{% endfor %}">Hoje</a>
-            <a class="button button-secondary" href="?visao={{ visao }}&data={{ proximo|date:'Y-m-d' }}{% if somente_meus %}&meus=1{% endif %}{% for t in tipos %}&tipo={{ t }}{% endfor %}" aria-label="Próximo período">›</a>
-            <input class="form-control agenda-data" type="date" name="data" value="{{ referencia|date:'Y-m-d' }}" aria-label="Ir para a data" onchange="this.form.submit()">
-        </div>
         <div class="agenda-visoes" role="group" aria-label="Visão">
             {% for valor, rotulo in visoes %}
-                <button class="button {% if valor == visao %}{% else %}button-secondary{% endif %}" type="submit" name="visao" value="{{ valor }}"{% if valor == visao %} aria-pressed="true"{% endif %}>{{ rotulo }}</button>
+                <button class="button {% if valor == visao %}{% else %}button-secondary{% endif %}" type="submit" name="visao" value="{{ valor }}"{% if valor == visao %} aria-pressed="true"{% endif %}>{{ rotulo }}{% if valor == "lista" and em_atraso %} <span class="agenda-atraso-count">{{ em_atraso }}</span>{% endif %}</button>
             {% endfor %}
         </div>
+        {% if visao == "lista" %}
+            <div class="search-bar agenda-busca">
+                <svg class="icon search-icon" aria-hidden="true"><use href="#icon-search"></use></svg>
+                <input class="form-control" type="search" name="q" value="{{ busca }}" placeholder="Pesquisar por título ou processo" aria-label="Pesquisar na agenda">
+            </div>
+        {% else %}
+            <div class="agenda-nav">
+                <a class="button button-secondary" href="?visao={{ visao }}&data={{ anterior|date:'Y-m-d' }}{% if somente_meus %}&meus=1{% endif %}{% for t in tipos %}&tipo={{ t }}{% endfor %}" aria-label="Período anterior">‹</a>
+                <a class="button button-secondary" href="?visao={{ visao }}&data={{ hoje|date:'Y-m-d' }}{% if somente_meus %}&meus=1{% endif %}{% for t in tipos %}&tipo={{ t }}{% endfor %}">Hoje</a>
+                <a class="button button-secondary" href="?visao={{ visao }}&data={{ proximo|date:'Y-m-d' }}{% if somente_meus %}&meus=1{% endif %}{% for t in tipos %}&tipo={{ t }}{% endfor %}" aria-label="Próximo período">›</a>
+                <input class="form-control agenda-data" type="date" name="data" value="{{ referencia|date:'Y-m-d' }}" aria-label="Ir para a data" onchange="this.form.submit()">
+            </div>
+        {% endif %}
         <div class="agenda-filtros">
             {% if pode.audiencias %}<label><input class="form-checkbox" type="checkbox" name="tipo" value="audiencias"{% if "audiencias" in tipos %} checked{% endif %} onchange="this.form.submit()"> <span class="agenda-dot agenda-audiencia"></span>Audiências</label>{% endif %}
             {% if pode.prazos %}<label><input class="form-checkbox" type="checkbox" name="tipo" value="prazos"{% if "prazos" in tipos %} checked{% endif %} onchange="this.form.submit()"> <span class="agenda-dot agenda-prazo"></span>Prazos</label>{% endif %}
@@ -33,8 +45,45 @@
         </div>
     </form>
 
-    {% if visao == "mes" %}
-        <section class="panel agenda-mes" aria-label="Calendário do mês">
+    {% if visao == "lista" %}
+        {% for grupo in pendencias %}
+            <section class="panel agenda-grupo agenda-grupo-{{ grupo.chave }}">
+                <h2>{{ grupo.titulo }} <span class="badge {% if grupo.chave == 'atraso' %}badge-danger{% else %}badge-neutral{% endif %}">{{ grupo.itens|length }}</span></h2>
+                <ul class="agenda-pendencias">
+                    {% for evento in grupo.itens %}
+                        <li class="agenda-pendencia agenda-{{ evento.tipo }}{% if evento.atrasado %} is-atrasado{% endif %}">
+                            <span class="agenda-pendencia-data num">
+                                {% if evento.data %}<strong>{{ evento.data|date:"d/m" }}</strong><small>{{ evento.data|date:"D" }}{% if evento.hora %} · {{ evento.hora }}{% endif %}</small>{% else %}<small>sem data</small>{% endif %}
+                            </span>
+                            <span class="agenda-pendencia-corpo">
+                                <span class="agenda-pendencia-tipo"><span class="agenda-dot agenda-{{ evento.tipo }}"></span>{{ evento.rotulo }}{% if evento.urgente %} · <b>{{ evento.prioridade }}</b>{% endif %}{% if evento.recorrencia %} · {{ evento.recorrencia }}{% endif %}{% if evento.modalidade %} · {{ evento.modalidade }}{% endif %}</span>
+                                <a class="agenda-pendencia-titulo" href="{{ evento.url }}">{{ evento.titulo }}</a>
+                                <small class="muted">{% if evento.detalhe %}<span class="num">{{ evento.detalhe }}</span> · {% endif %}{{ evento.responsavel.get_full_name|default:evento.responsavel.username }}</small>
+                            </span>
+                            <span class="agenda-pendencia-acoes">
+                                {% if evento.link_video %}<a class="button button-secondary button-sm" href="{{ evento.link_video }}" target="_blank" rel="noopener">Entrar na sala</a>{% endif %}
+                                {% if evento.pode_concluir and evento.tipo == "prazo" and pode_concluir.prazo or evento.pode_concluir and evento.tipo == "tarefa" and pode_concluir.tarefa %}
+                                    <form method="post" action="{% url 'agenda-concluir' tipo=evento.tipo pk=evento.pk %}">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="next" value="{{ voltar }}">
+                                        <button class="button button-secondary button-sm" type="submit"><svg class="icon" aria-hidden="true"><use href="#icon-check"></use></svg> Concluir</button>
+                                    </form>
+                                {% endif %}
+                            </span>
+                        </li>
+                    {% endfor %}
+                </ul>
+            </section>
+        {% empty %}
+            <section class="panel">
+                <div class="empty-state">
+                    <span class="empty-icon"><svg class="icon" aria-hidden="true"><use href="#icon-check"></use></svg></span>
+                    <strong>{% if busca %}Nada encontrado{% else %}Tudo em dia{% endif %}</strong>
+                    <p>{% if busca %}Tente outro termo.{% else %}Nenhum prazo, tarefa ou audiência pendente nos próximos {{ 30 }} dias.{% endif %}</p>
+                </div>
+            </section>
+        {% endfor %}
+    {% elif visao == "mes" %}        <section class="panel agenda-mes" aria-label="Calendário do mês">
             <div class="agenda-mes-cabecalho">{% for nome in dias_semana %}<span>{{ nome }}</span>{% endfor %}</div>
             {% for semana in semanas %}
                 <div class="agenda-mes-semana">

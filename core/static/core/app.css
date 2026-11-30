@@ -6714,3 +6714,152 @@ body:has(.wa-composer, .wa-window-closed) .vity-window {
 .djen-texto p:last-child {
     margin-bottom: 0;
 }
+
+/* ---------- Agenda: visão Lista (pendências) ---------- */
+
+.form-actions .form-actions-excluir {
+    margin-right: auto;
+    align-self: center;
+}
+
+.agenda-atraso {
+    display: block;
+    margin: 0 0 12px;
+    color: var(--text);
+    text-decoration: none;
+}
+
+.agenda-atraso:hover {
+    border-color: var(--warning);
+}
+
+.agenda-atraso-count {
+    display: inline-block;
+    min-width: 20px;
+    margin-left: 4px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--danger);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 18px;
+    text-align: center;
+}
+
+.agenda-busca {
+    flex: 1 1 260px;
+    max-width: 420px;
+    margin-bottom: 0;
+}
+
+.agenda-grupo {
+    margin-bottom: 16px;
+    overflow: hidden;
+}
+
+.agenda-grupo h2 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-2);
+    font-size: 14px;
+    font-weight: 650;
+}
+
+.agenda-grupo-atraso h2 {
+    background: var(--danger-soft);
+    color: var(--danger);
+}
+
+.agenda-pendencias {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.agenda-pendencia {
+    display: grid;
+    grid-template-columns: 64px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px 16px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    border-left: 3px solid var(--agenda-cor);
+}
+
+.agenda-pendencia:last-child {
+    border-bottom: 0;
+}
+
+.agenda-pendencia:hover {
+    background: var(--surface-hover);
+}
+
+.agenda-pendencia-data {
+    display: grid;
+    gap: 2px;
+    text-align: center;
+}
+
+.agenda-pendencia-data strong {
+    font-size: 15px;
+}
+
+.agenda-pendencia-data small {
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.agenda-pendencia.is-atrasado .agenda-pendencia-data strong {
+    color: var(--danger);
+}
+
+.agenda-pendencia-corpo {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+}
+
+.agenda-pendencia-tipo {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.agenda-pendencia-titulo {
+    overflow: hidden;
+    color: var(--text);
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.agenda-pendencia-titulo:hover {
+    color: var(--brand-text);
+    text-decoration: underline;
+}
+
+.agenda-pendencia-acoes {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+}
+
+@media (max-width: 640px) {
+    .agenda-pendencia {
+        grid-template-columns: 52px minmax(0, 1fr);
+    }
+
+    .agenda-pendencia-acoes {
+        grid-column: 2;
+        justify-content: flex-start;
+    }
+}
