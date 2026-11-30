@@ -199,10 +199,11 @@ ARTIGOS = [
     Artigo(
         "agenda",
         "Agenda do escritório",
-        "Em Jurídico → Agenda, veja audiências, prazos e tarefas por dia, semana ou mês. Use as setas e “Hoje” "
-        "para navegar, os filtros para mostrar só um tipo e “Só os meus” para ver apenas os seus compromissos. "
-        "Clique em um compromisso para abrir o cadastro; prazos e tarefas atrasados ficam em vermelho.",
-        palavras="agenda calendario dia semana mes audiencia prazo tarefa compromisso",
+        "Em Jurídico → Agenda ficam audiências, prazos e tarefas. A visão Lista mostra o que está em atraso, hoje, "
+        "nos próximos 30 dias e as tarefas sem data, com pesquisa e o botão “Concluir”. Dia, Semana e Mês mostram "
+        "o calendário; use as setas e “Hoje” para navegar. Os filtros mostram só um tipo e “Só os meus”, apenas os "
+        "seus. Os botões “+ Audiência”, “+ Prazo” e “+ Tarefa” cadastram, e “Quadro de tarefas” abre o quadro.",
+        palavras="agenda calendario dia semana mes lista pendencias atraso audiencia prazo tarefa compromisso concluir",
         url_name="agenda",
     ),
     Artigo(
@@ -249,25 +250,24 @@ ARTIGOS = [
     Artigo(
         "prazos",
         "Prazos",
-        "Em Prazos, cadastre o prazo com processo, responsável e data de vencimento. Os vencidos e os que "
-        "vencem hoje aparecem na Visão geral. Ao cumprir, altere o status para concluído. Prazos sugeridos pela "
-        "IA a partir de publicações são estimativas: confira sempre a contagem em dias úteis.",
+        "Os prazos ficam na Agenda. Use “+ Prazo” para cadastrar com processo, responsável e vencimento. Na visão "
+        "Lista, os vencidos aparecem em “Em atraso”; clique em “Concluir” quando cumprir. Prazos sugeridos pela IA "
+        "a partir de publicações são estimativas: confira sempre a contagem em dias úteis.",
         perm="juridico.view_prazo",
-        palavras="prazo vencimento vencido dias uteis contagem fatal",
-        **_modulo("prazos"),
+        palavras="prazo vencimento vencido dias uteis contagem fatal concluir",
+        url_name="agenda",
     ),
     Artigo(
         "tarefas",
-        "Agenda, tarefas e quadro",
-        "Em Agenda e tarefas, cadastre tarefas com responsável, prioridade e vencimento. Use “Quadro” para ver as "
-        "colunas A fazer, Fazendo e Concluída e arrastar os cartões; o filtro Minhas/Todas mostra só as suas "
-        "ou as de todos. Em “Repetir”, escolha Todos os dias úteis (seg. a sex.), Toda semana ou Todo mês: ao "
-        "concluir a tarefa, a próxima da série é criada sozinha com o novo vencimento. Use “Repetir até” para "
-        "encerrar a série numa data.",
+        "Tarefas e quadro",
+        "As tarefas ficam na Agenda. Use “+ Tarefa” para cadastrar com responsável, prioridade e vencimento; na "
+        "visão Lista, “Concluir” encerra a tarefa. “Quadro de tarefas” mostra as colunas A fazer, Fazendo e "
+        "Concluída para arrastar os cartões. Em “Repetir”, escolha Todos os dias úteis (seg. a sex.), Toda semana "
+        "ou Todo mês: ao concluir, a próxima da série é criada sozinha. Use “Repetir até” para encerrar a série.",
         perm="juridico.view_tarefa",
         palavras="tarefa agenda quadro kanban arrastar fazer fazendo concluida prioridade repetir recorrente "
         "semanal mensal diaria dias uteis rotina",
-        **_modulo("tarefas"),
+        url_name="agenda",
     ),
     Artigo(
         "audiencias",
