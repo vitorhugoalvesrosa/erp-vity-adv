@@ -862,6 +862,10 @@ def record_list(request, module):
         from .publicacoes_views import lista
 
         return lista(request)
+    if module == "processos":
+        from .processos_views import lista as lista_processos
+
+        return lista_processos(request)
     config = _get_module(module)
     _require_permission(request, f"{config['app']}.view_{config['model']._meta.model_name}")
 
@@ -958,6 +962,8 @@ def record_edit(request, module, pk=None):
     action = "change" if pk is not None else "add"
     _require_permission(request, f"{config['app']}.{action}_{model_name}")
     instance = get_object_or_404(config["model"], pk=pk) if pk is not None else None
+    # O form altera a instância ao validar: guarda a OAB de antes para saber se mudou.
+    oab_antes = (instance.oab_numero, instance.oab_uf, instance.ativo) if module == "advogados" and instance else None
     form_kwargs = {
         "data": request.POST if request.method == "POST" else None,
         "instance": instance,
@@ -1013,6 +1019,15 @@ def record_edit(request, module, pk=None):
             f"{_gendered(config, 'atualizado', 'atualizada') if instance else _gendered(config, 'criado', 'criada')}"
             " com sucesso.",
         )
+        if module == "advogados" and (saved.oab_numero, saved.oab_uf, saved.ativo) != oab_antes:
+            from juridico.djen_automatico import agendar_busca
+
+            if agendar_busca(saved):
+                messages.info(
+                    request,
+                    f"Buscando no DJEN os processos da {saved.oab}. Eles vão aparecendo em Processos "
+                    "em alguns minutos, com o nome do advogado.",
+                )
         proxima = getattr(saved, "proxima_ocorrencia", None) if module == "tarefas" else None
         if proxima:
             messages.info(
