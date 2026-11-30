@@ -22,11 +22,18 @@
         </div>
     {% endif %}
 
+    <section class="kpi-strip" aria-label="Resumo">
+        <a class="kpi {% if aba == 'erp' %}is-active{% endif %}" href="?situacao=erp"><span>No ERP</span><strong class="num">{{ totais.erp }}</strong></a>
+        <a class="kpi kpi-warning {% if aba == 'djen' %}is-active{% endif %}" href="?situacao=djen"><span>Encontrados no DJEN, a cadastrar</span><strong class="num">{{ totais.djen }}</strong></a>
+        <a class="kpi" href="{% url 'record-list' module='advogados' %}"><span>Advogados cadastrados</span><strong class="num">{{ totais.advogados }}</strong></a>
+        <div class="kpi"><span>Última busca no DJEN</span><strong class="num proc-kpi-data">{{ ultima_busca|date:"d/m H:i"|default:"—" }}</strong></div>
+    </section>
+
     {% if can_search %}
         <section class="panel proc-djen">
             <div class="proc-djen-text">
                 <h2>Buscar no DJEN</h2>
-                <p>Traz para esta tela os processos em que as OABs dos advogados cadastrados aparecem no Diário de Justiça Eletrônico Nacional. Os que já estão no ERP são vinculados ao advogado.</p>
+                <p>Traz os processos em que as OABs dos advogados aparecem no Diário de Justiça Eletrônico Nacional.</p>
                 {% if advogado_filtrado %}
                     <p class="muted">{{ advogado_filtrado.nome }} ({{ advogado_filtrado.oab }}): {% if advogado_filtrado.ultima_busca_em %}última busca em {{ advogado_filtrado.ultima_busca_em|date:"d/m/Y H:i" }} — {{ advogado_filtrado.ultima_busca_mensagem }}{% else %}ainda não buscado{% endif %}.</p>
                 {% endif %}
@@ -51,12 +58,6 @@
         </section>
     {% endif %}
 
-    <section class="kpi-strip" aria-label="Resumo">
-        <a class="kpi {% if aba == 'erp' %}is-active{% endif %}" href="?situacao=erp"><span>No ERP</span><strong class="num">{{ totais.erp }}</strong></a>
-        <a class="kpi kpi-warning {% if aba == 'djen' %}is-active{% endif %}" href="?situacao=djen"><span>Encontrados no DJEN, a cadastrar</span><strong class="num">{{ totais.djen }}</strong></a>
-        <a class="kpi" href="{% url 'record-list' module='advogados' %}"><span>Advogados cadastrados</span><strong class="num">{{ totais.advogados }}</strong></a>
-        <div class="kpi"><span>Última busca no DJEN</span><strong class="num proc-kpi-data">{{ ultima_busca|date:"d/m H:i"|default:"—" }}</strong></div>
-    </section>
 
     <form class="proc-search panel" method="get" role="search">
         <input type="hidden" name="situacao" value="{{ aba }}">
@@ -65,7 +66,6 @@
                 <svg class="icon search-icon" aria-hidden="true"><use href="#icon-search"></use></svg>
                 <input class="form-control" type="search" name="q" value="{{ busca }}" placeholder="Número CNJ, parte, cliente, advogado, OAB, tribunal ou classe" aria-label="Pesquisar processos" autofocus>
             </div>
-            <button class="button" type="submit">Pesquisar</button>
         </div>
         <div class="proc-search-filters">
             <label>Advogado
@@ -86,7 +86,10 @@
                     {% for valor, rotulo in status_choices %}<option value="{{ valor }}" {% if valor == status %}selected{% endif %}>{{ rotulo }}</option>{% endfor %}
                 </select>
             </label>
-            {% if has_filters %}<a class="text-link" href="?situacao={{ aba }}">Limpar pesquisa</a>{% endif %}
+            <div class="proc-search-actions">
+                <button class="button" type="submit">Pesquisar</button>
+                {% if has_filters %}<a class="text-link" href="?situacao={{ aba }}">Limpar</a>{% endif %}
+            </div>
         </div>
     </form>
 
