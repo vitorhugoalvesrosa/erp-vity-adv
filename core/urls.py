@@ -50,6 +50,7 @@ urlpatterns = [
     path("pecas/<int:pk>/", juridico_views.peca_detalhe, name="peca-detalhe"),
     path("pecas/<int:pk>/docx/", juridico_views.peca_docx, name="peca-docx"),
     path("agenda/", agenda_views.agenda, name="agenda"),
+    path("agenda/<str:tipo>/<int:pk>/concluir/", agenda_views.concluir, name="agenda-concluir"),
     path("jurisprudencia/", jurisprudencia_views.jurisprudencia, name="jurisprudencia"),
     path("tarefas/quadro/layout-padrao/", juridico_views.kanban_layout_padrao, name="kanban-layout-padrao"),
     path("tarefas/quadro/", juridico_views.kanban, name="kanban"),
