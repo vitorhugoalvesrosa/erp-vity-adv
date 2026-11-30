@@ -3,7 +3,7 @@
 {% block content %}
     <header class="page-heading">
         <div>
-            <p class="eyebrow">Jurídico · Agenda e tarefas</p>
+            <p class="eyebrow">Jurídico · Agenda</p>
             <h1>Quadro de tarefas</h1>
             <p>Arraste os cartões entre as colunas para atualizar o andamento. Concluídas há mais de 14 dias saem do quadro.</p>
         </div>
@@ -17,7 +17,7 @@
 
     <div class="kanban-toolbar">
         <nav class="segmented" aria-label="Visualização">
-            <a href="{% url 'record-list' module='tarefas' %}">Lista</a>
+            <a href="{% url 'agenda' %}?visao=lista&tipo=tarefas">Agenda</a>
             <a class="is-active" href="{% url 'kanban' %}">Quadro</a>
         </nav>
         <form method="get" class="kanban-filter">
