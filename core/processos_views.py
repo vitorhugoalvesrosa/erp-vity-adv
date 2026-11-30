@@ -6,14 +6,16 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import Prefetch, Q
-from django.shortcuts import render
+from django.contrib import messages
+from django.shortcuts import redirect, render
+from django.views.decorators.http import require_POST
 from django.utils import timezone
 
 from juridico import djen_automatico
-from juridico.djen import formatar_cnj
+from juridico.djen import configuracao_proxy, formatar_cnj
 from juridico.models import Advogado, Processo, ProcessoEncontrado, somente_digitos
 
-from .advogados_views import _link_cadastro
+from .advogados_views import PERIODOS, _link_cadastro, buscar_e_avisar, processos_do_advogado
 
 ABAS = (
     ("todos", "Todos"),
@@ -204,5 +206,45 @@ def lista(request):
         "can_change": request.user.has_perm("juridico.change_processo"),
         "can_ignore": request.user.has_perm("juridico.change_processo") or request.user.has_perm("juridico.change_advogado"),
         "can_add_advogado": request.user.has_perm("juridico.add_advogado"),
+        "can_search": request.user.has_perm("juridico.change_advogado"),
+        "periodos": PERIODOS,
+        "proxy_configurado": bool(configuracao_proxy()[0]),
+        "advogado_filtrado": next((a for a in advogados if str(a.pk) == advogado_id), None),
     })
+
+
+@login_required
+@require_POST
+def buscar_djen(request):
+    """Botão "Buscar no DJEN" da tela de Processos: um advogado na hora, ou todos em segundo plano."""
+    if not request.user.has_perm("juridico.change_advogado"):
+        raise PermissionDenied
+    try:
+        dias = int(request.POST.get("dias", 365))
+    except ValueError:
+        dias = 365
+    dias = dias if dias in dict(PERIODOS) else 365
+    advogado_id = request.POST.get("advogado", "")
+    if advogado_id.isdigit():
+        advogado = Advogado.objects.filter(pk=int(advogado_id)).first()
+        if advogado:
+            buscar_e_avisar(request, advogado, dias)
+            return redirect(processos_do_advogado(advogado.pk))
+    ativos = list(Advogado.objects.filter(ativo=True))
+    if not ativos:
+        messages.info(request, "Cadastre a OAB de um advogado para buscar os processos dele.")
+        return redirect(processos_do_advogado())
+    if not djen_automatico.ativa():
+        for advogado in ativos:
+            buscar_e_avisar(request, advogado, dias)
+        return redirect(processos_do_advogado())
+    agendados = sum(djen_automatico.agendar_busca(a, dias=dias) for a in ativos)
+    if agendados:
+        messages.info(
+            request,
+            f"Busca no DJEN iniciada para {agendados} advogado(s). Os processos aparecem aqui em alguns minutos.",
+        )
+    else:
+        messages.info(request, "Já existe uma busca em andamento. Aguarde alguns minutos e atualize a página.")
+    return redirect(processos_do_advogado())
 

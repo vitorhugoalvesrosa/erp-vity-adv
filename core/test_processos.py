@@ -172,3 +172,35 @@ class PesquisaDeProcessosTests(Base):
         pagina = self.client.get(reverse("encontrado-consulta", args=[self.novo.pk]))
         self.assertEqual(pagina.status_code, 200)
         self.assertEqual(pagina.context["active_module"], "processos")
+
+
+class BuscaPelaTelaDeProcessosTests(Base):
+    def test_buscar_um_advogado_na_hora_e_ver_os_processos_dele(self):
+        katia = Advogado.objects.create(nome="Kátia Mileny", oab_numero="184436", oab_uf="RJ")
+        itens = [item(CNJ_EXISTENTE), item(CNJ_NOVO, polo_passivo="Caixa Econômica Federal")]
+        with mock.patch.object(djen, "urlopen", resposta_djen(itens)):
+            resposta = self.client.post(
+                reverse("processos-buscar-djen"), {"advogado": katia.pk, "dias": "365"}, follow=True
+            )
+        self.assertEqual(resposta.context["advogado_id"], str(katia.pk))
+        self.assertEqual({l["numero"] for l in resposta.context["page_obj"]}, {CNJ_EXISTENTE, CNJ_NOVO})
+        self.assertContains(resposta, "Caixa Econômica Federal")
+        self.assertContains(resposta, "Kátia Mileny: 2 processo(s)")
+
+    @override_settings(**AUTOMATICO)
+    def test_buscar_todos_roda_em_segundo_plano(self):
+        Advogado.objects.create(nome="A", oab_numero="1", oab_uf="RJ", ultima_busca_em=timezone.now())
+        Advogado.objects.create(nome="B", oab_numero="2", oab_uf="RJ", ultima_busca_em=timezone.now())
+        with mock.patch.object(djen_automatico, "_executar") as executar, self.captureOnCommitCallbacks(execute=True):
+            resposta = self.client.post(reverse("processos-buscar-djen"), {"advogado": "", "dias": "90"}, follow=True)
+        self.assertEqual(sorted(c.args[1] for c in executar.call_args_list), [90, 90])
+        self.assertContains(resposta, "Busca no DJEN iniciada para 2 advogado(s)")
+
+    def test_tela_de_advogados_nao_tem_mais_a_consulta(self):
+        katia = Advogado.objects.create(nome="Kátia", oab_numero="184436", oab_uf="RJ")
+        lista = self.client.get(reverse("record-list", args=["advogados"]))
+        self.assertNotContains(lista, "Processos encontrados no DJEN")
+        self.assertContains(lista, reverse("record-list", args=["processos"]) + f"?advogado={katia.pk}")
+        ficha = self.client.get(reverse("advogado-detalhe", args=[katia.pk]))
+        self.assertRedirects(ficha, reverse("record-list", args=["processos"]) + f"?advogado={katia.pk}",
+                             fetch_redirect_response=False)
