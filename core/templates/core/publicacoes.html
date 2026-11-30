@@ -1,4 +1,5 @@
 {% extends "core/base.html" %}
+{% load ai_format %}
 
 {% block content %}
     {% with voltar=request.get_full_path %}
@@ -44,8 +45,8 @@
         <label class="pub-date">De <input class="form-control" type="date" name="de" value="{{ de }}"></label>
         <label class="pub-date">Até <input class="form-control" type="date" name="ate" value="{{ ate }}"></label>
         <select class="form-select" name="ordem" aria-label="Ordem">
-            <option value="antigas" {% if ordem == "antigas" %}selected{% endif %}>Mais antigas primeiro</option>
             <option value="recentes" {% if ordem == "recentes" %}selected{% endif %}>Mais recentes primeiro</option>
+            <option value="antigas" {% if ordem == "antigas" %}selected{% endif %}>Mais antigas primeiro</option>
         </select>
         <button class="button button-secondary" type="submit">Filtrar</button>
         {% if has_filters %}<a class="text-link" href="?status={{ status_filter }}">Limpar filtros</a>{% endif %}
@@ -84,7 +85,7 @@
                         <small>{% if pub.disponibilizada_em %}Divulgada · publicada em {{ pub.publicada_em|date:"d/m/Y" }}{% else %}Publicada{% endif %}</small>
                     </div>
                     <div class="pub-main">
-                        <a class="pub-title" href="{% url 'publicacao-ai' pk=pub.pk %}?next={{ voltar|urlencode }}">{{ pub.titulo }}</a>
+                        <a class="pub-title" href="{% url 'publicacao-ai' pk=pub.pk %}?next={{ voltar|urlencode }}">{{ pub.titulo|legivel }}</a>
                         <div class="pub-process">
                             {% if pub.processo %}
                                 <a class="text-link num" href="{% url 'processo-ai' pk=pub.processo.pk %}">{{ pub.processo.numero_cnj }}</a>
