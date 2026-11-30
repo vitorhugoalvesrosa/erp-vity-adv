@@ -215,6 +215,9 @@ class ConversaWhatsApp(models.Model):
 
     @property
     def janela_aberta(self):
+        # Pelo celular conectado (QR code) não existe a janela de 24 h da API oficial.
+        if conectado_por_qrcode():
+            return True
         return bool(
             self.ultima_entrada_em
             and timezone.now() - self.ultima_entrada_em < JANELA_ATENDIMENTO
@@ -222,7 +225,7 @@ class ConversaWhatsApp(models.Model):
 
     @property
     def janela_expira_em(self):
-        if not self.ultima_entrada_em:
+        if not self.ultima_entrada_em or conectado_por_qrcode():
             return None
         return self.ultima_entrada_em + JANELA_ATENDIMENTO
 
@@ -297,12 +300,46 @@ def _novo_verify_token():
     return secrets.token_urlsafe(24)
 
 
-class WhatsAppConfiguration(models.Model):
-    """Número de WhatsApp conectado pela WhatsApp Cloud API. Existe no máximo um registro."""
+CACHE_PROVEDOR = "whatsapp-conectado-por-qrcode"
 
+
+def conectado_por_qrcode():
+    """True quando o WhatsApp ativo é o celular conectado por QR code (guardado 30 s em cache)."""
+    from django.core.cache import cache
+
+    valor = cache.get(CACHE_PROVEDOR)
+    if valor is None:
+        valor = WhatsAppConfiguration.objects.filter(
+            provedor=WhatsAppConfiguration.Provedor.QRCODE, is_active=True
+        ).exists()
+        cache.set(CACHE_PROVEDOR, valor, 30)
+    return valor
+
+
+class WhatsAppConfiguration(models.Model):
+    """Número de WhatsApp do escritório: API oficial da Meta ou celular conectado por QR code.
+
+    Existe no máximo um registro.
+    """
+
+    class Provedor(models.TextChoices):
+        QRCODE = "qrcode", "Celular conectado por QR code"
+        META = "meta", "API oficial da Meta (WhatsApp Cloud API)"
+
+    provedor = models.CharField(
+        "Forma de conexão", max_length=10, choices=Provedor.choices, default=Provedor.META
+    )
+    gateway_url = models.URLField(
+        "Endereço do serviço de QR code",
+        blank=True,
+        help_text="Ex.: https://whatsapp-qr-xxxx.onrender.com (o serviço da pasta deploy/whatsapp-qr).",
+    )
+    gateway_token_encrypted = models.BinaryField(editable=False, default=bytes)
+    gateway_token_hint = models.CharField(max_length=8, blank=True, editable=False)
     phone_number_id = models.CharField(
         "ID do número de telefone",
         max_length=40,
+        blank=True,
         help_text="Meta for Developers → WhatsApp → Configuração da API → ID do número de telefone.",
     )
     business_account_id = models.CharField(
@@ -360,7 +397,28 @@ class WhatsAppConfiguration(models.Model):
         verbose_name_plural = "Conexão WhatsApp"
 
     def __str__(self):
-        return self.display_phone_number or f"Número {self.phone_number_id}"
+        return self.display_phone_number or (f"Número {self.phone_number_id}" if self.phone_number_id else "WhatsApp")
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        from django.core.cache import cache
+
+        cache.delete(CACHE_PROVEDOR)
+
+    def delete(self, *args, **kwargs):
+        resultado = super().delete(*args, **kwargs)
+        from django.core.cache import cache
+
+        cache.delete(CACHE_PROVEDOR)
+        return resultado
+
+    @property
+    def por_qrcode(self):
+        return self.provedor == self.Provedor.QRCODE
+
+    @property
+    def has_gateway_token(self):
+        return bool(self.gateway_token_encrypted)
 
     @property
     def has_access_token(self):

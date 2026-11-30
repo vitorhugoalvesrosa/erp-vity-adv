@@ -8,6 +8,7 @@ from .views import (
     FollowUpViewSet,
     MensagemWhatsAppViewSet,
     PropostaViewSet,
+    whatsapp_gateway_webhook,
     whatsapp_verify,
     whatsapp_webhook,
 )
@@ -22,5 +23,8 @@ router.register(r"followups", FollowUpViewSet, basename="followup")
 
 urlpatterns = [
     path("whatsapp/webhook/", whatsapp_webhook, name="crm-whatsapp-webhook"),
+    path("whatsapp/qrcode/webhook/", whatsapp_gateway_webhook, name="crm-whatsapp-qrcode-webhook"),
+    # Sem a barra final o Django redirecionaria (301) e o POST viraria GET (HTTP 405) no serviço.
+    path("whatsapp/qrcode/webhook", whatsapp_gateway_webhook),
     path("whatsapp/verify/", whatsapp_verify, name="crm-whatsapp-verify"),
 ] + router.urls

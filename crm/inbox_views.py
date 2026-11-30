@@ -12,6 +12,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
+from . import whatsapp_qr
 from .forms import ModeloForm, NovaConversaForm, WhatsAppConfigurationForm
 from .models import ConversaWhatsApp, MensagemWhatsApp, WhatsAppConfiguration, _novo_verify_token
 from .whatsapp import (
@@ -305,7 +306,12 @@ def nova(request):
             conta=form.cleaned_data["conta"],
         )
         if conversa.janela_aberta:
-            messages.info(request, "O cliente falou com vocês nas últimas 24 h: responda direto pela conversa.")
+            messages.info(
+                request,
+                "Conversa aberta: escreva a mensagem."
+                if credenciais().por_qrcode
+                else "O cliente falou com vocês nas últimas 24 h: responda direto pela conversa.",
+            )
             return redirect("whatsapp-conversa", pk=conversa.pk)
         if modelo_form.is_valid():
             try:
@@ -370,10 +376,30 @@ def configuracao(request):
     config = get_configuration()
     action = request.POST.get("action") if request.method == "POST" else None
 
+    if action in ("qr_conectar", "qr_desconectar"):
+        cred = credenciais()
+        if not config or not cred.por_qrcode or not cred.pode_enviar:
+            messages.error(request, "Salve o endereço e a senha do serviço de QR code antes.")
+            return redirect("whatsapp-settings")
+        try:
+            if action == "qr_conectar":
+                whatsapp_qr.conectar(cred)
+                messages.info(request, "Abra o WhatsApp no celular → Aparelhos conectados → Conectar um aparelho e leia o QR code.")
+            else:
+                whatsapp_qr.desconectar(cred)
+                config.last_test_ok = False
+                config.last_test_at = timezone.now()
+                config.last_test_message = "Desconectado pelo ERP."
+                config.save()
+                messages.success(request, "Celular desconectado do ERP.")
+        except whatsapp_qr.ErroGateway as exc:
+            messages.error(request, str(exc))
+        return redirect("whatsapp-settings")
+
     if action == "test":
         cred = credenciais()
         if not config or not cred.pode_enviar:
-            messages.error(request, "Salve a conexão com o ID do número e o token antes de testar.")
+            messages.error(request, "Salve a conexão antes de testar.")
             return redirect("whatsapp-settings")
         try:
             numero, nome = testar_conexao(cred)
@@ -396,10 +422,27 @@ def configuracao(request):
         messages.success(request, "Novo token de verificação gerado. Atualize-o no painel da Meta.")
         return redirect("whatsapp-settings")
 
-    form = WhatsAppConfigurationForm(request.POST if action == "save" else None, instance=config)
-    if action == "save" and form.is_valid():
-        form.save()
-        messages.success(request, "Conexão do WhatsApp salva. Use “Testar conexão” para validar.")
+    salvar = action in ("save", "save_conectar")
+    form = WhatsAppConfigurationForm(request.POST if salvar else None, instance=config)
+    if salvar and form.is_valid():
+        salvo = form.save()
+        if salvo.por_qrcode and action == "save_conectar":
+            try:
+                whatsapp_qr.conectar(credenciais())
+            except whatsapp_qr.ErroGateway as exc:
+                messages.warning(request, f"Conexão salva, mas o QR code não foi gerado: {exc}")
+            else:
+                messages.info(
+                    request,
+                    "QR code gerado. No celular: WhatsApp → Aparelhos conectados → Conectar um aparelho.",
+                )
+            return redirect(f"{reverse('whatsapp-settings')}#qrcode")
+        messages.success(
+            request,
+            "Conexão salva. Agora clique em “Gerar QR code” e leia com o celular."
+            if salvo.por_qrcode
+            else "Conexão do WhatsApp salva. Use “Testar conexão” para validar.",
+        )
         return redirect("whatsapp-settings")
 
     inicio_mes = timezone.localtime().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
@@ -421,6 +464,8 @@ def configuracao(request):
             "form": form,
             "config": config,
             "webhook_url": request.build_absolute_uri(reverse("crm-whatsapp-webhook")),
+            "qrcode_webhook_url": request.build_absolute_uri(reverse("crm-whatsapp-qrcode-webhook")),
+            "senha_sugerida": _novo_verify_token() + _novo_verify_token(),
             "no_mes": no_mes,
             "ia_ligada": feature_enabled(AIUsageLog.Feature.WHATSAPP),
             "conversas_abertas": ConversaWhatsApp.objects.exclude(status=ConversaWhatsApp.Status.ENCERRADA).count(),
@@ -429,10 +474,87 @@ def configuracao(request):
 
 
 @login_required
+@require_GET
+def qrcode_status(request):
+    """Situação do celular conectado (consultada pela tela de configuração a cada poucos segundos)."""
+    if not request.user.is_superuser:
+        raise PermissionDenied
+    cred = credenciais()
+    if not cred.por_qrcode or not cred.pode_enviar:
+        return JsonResponse({"status": "nao_configurado", "status_texto": "Não configurado"})
+    try:
+        data = whatsapp_qr.status(cred)
+    except whatsapp_qr.ErroGateway as exc:
+        return JsonResponse({"status": "erro", "status_texto": "Serviço fora do ar", "detalhe": str(exc)})
+    config = cred.config
+    if config and data.get("status") == "conectado" and not config.last_test_ok:
+        config.display_phone_number = formatar_telefone(data.get("numero", ""))[:30]
+        config.verified_name = (data.get("nome") or "")[:255]
+        config.last_test_at = timezone.now()
+        config.last_test_ok = True
+        config.last_test_message = f"Celular conectado: {config.display_phone_number}."
+        config.save()
+    return JsonResponse({
+        "status": data.get("status", ""),
+        "status_texto": data.get("status_texto", ""),
+        "qr": data.get("qr") or "",
+        "numero": formatar_telefone(data.get("numero", "")),
+        "nome": data.get("nome", ""),
+        "detalhe": data.get("detalhe", ""),
+        "entrega": _diagnostico_entrega(request, data.get("entrega"), data.get("entrada")),
+    })
+
+
+MOTIVOS_IGNORADA = {
+    "naoDecifrada": "não puderam ser decifradas (o WhatsApp pede o reenvio ao remetente; peça para mandar de novo)",
+    "propria": "foram enviadas pelo próprio celular conectado",
+    "grupoOuStatus": "eram de grupos ou status",
+    "antiga": "tinham mais de 3 dias",
+    "semConteudo": "não tinham conteúdo (confirmações, apagadas, chamadas)",
+}
+
+
+def _diagnostico_entrega(request, entrega, entrada=None):
+    """Explica, em português, se as mensagens recebidas pelo celular estão chegando ao ERP."""
+    if not isinstance(entrega, dict):
+        return {"ok": None, "texto": "Atualize o serviço do QR code no Render para ver o diagnóstico da entrega."}
+    esperado = request.build_absolute_uri(reverse("crm-whatsapp-qrcode-webhook"))
+    configurado = (entrega.get("erpWebhookUrl") or "").strip()
+    na_fila = int(entrega.get("naFila") or 0)
+    if not configurado:
+        return {"ok": False, "texto": f"O serviço está sem ERP_WEBHOOK_URL. Configure no Render: {esperado}"}
+    if configurado != esperado:
+        return {"ok": False, "texto": f"ERP_WEBHOOK_URL do serviço está diferente. Use exatamente: {esperado} (hoje: {configurado})"}
+    if entrega.get("ultimoErro") and na_fila:
+        return {"ok": False, "texto": f"{na_fila} mensagem(ns) aguardando entrega. Último erro: {entrega['ultimoErro']}"}
+    if na_fila:
+        return {"ok": None, "texto": f"{na_fila} mensagem(ns) sendo entregues ao ERP…"}
+    recebidas = int(entrega.get("recebidas") or 0)
+    if not recebidas and isinstance(entrada, dict) and int(entrada.get("eventos") or 0):
+        ignoradas = {k: int(v) for k, v in (entrada.get("ignoradas") or {}).items() if int(v or 0)}
+        partes = [f"{n} {MOTIVOS_IGNORADA.get(k, k)}" for k, n in ignoradas.items()]
+        return {
+            "ok": False if ignoradas.get("naoDecifrada") else None,
+            "texto": f"O WhatsApp entregou {entrada['eventos']} mensagem(ns) ao serviço, mas nenhuma foi para o ERP: "
+            + ("; ".join(partes) or "motivo desconhecido")
+            + (f". Última: {entrada.get('ultimaIgnorada')}" if entrada.get("ultimaIgnorada") else "")
+            + ".",
+        }
+    if not recebidas:
+        return {
+            "ok": None,
+            "texto": "Desde o último reinício do serviço o WhatsApp não entregou nenhuma mensagem a ele. Mande uma "
+            "mensagem de OUTRO celular para este número (o que o próprio celular envia não aparece).",
+        }
+    return {"ok": True, "texto": f"Mensagens chegando ao ERP ({recebidas} desde o último reinício do serviço)."}
+
+
+@login_required
 @require_POST
 def configuracao_remover(request):
     if not request.user.is_superuser:
         raise PermissionDenied
-    WhatsAppConfiguration.objects.all().delete()
+    for config in WhatsAppConfiguration.objects.all():
+        config.delete()  # delete() do modelo limpa o cache do provedor
     messages.success(request, "WhatsApp desconectado. Token e chave secreta foram apagados do banco.")
     return redirect("whatsapp-settings")

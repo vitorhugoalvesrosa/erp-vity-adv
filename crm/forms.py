@@ -9,14 +9,26 @@ from .models import Conta, WhatsAppConfiguration
 from .whatsapp import normalizar_telefone
 
 TEXTAREA = {"class": "form-control", "rows": 3}
+# Sem isto o navegador coloca o usuário e a senha do login do ERP nos campos do WhatsApp.
+SEM_AUTOPREENCHER = {
+    "class": "form-control", "spellcheck": "false", "autocomplete": "off",
+    "data-lpignore": "true", "data-1p-ignore": "true", "data-bwignore": "true",
+}
 
 
 class WhatsAppConfigurationForm(forms.ModelForm):
+    gateway_token = forms.CharField(
+        label="Senha do serviço de QR code",
+        required=False,
+        strip=True,
+        widget=forms.PasswordInput(attrs=SEM_AUTOPREENCHER | {"autocomplete": "new-password"}),
+        help_text="A mesma do GATEWAY_TOKEN do serviço no Render (24 caracteres ou mais). Criptografada no banco.",
+    )
     access_token = forms.CharField(
         label="Token de acesso permanente",
         required=False,
         strip=True,
-        widget=forms.PasswordInput(attrs={"autocomplete": "off", "class": "form-control", "spellcheck": "false"}),
+        widget=forms.PasswordInput(attrs=SEM_AUTOPREENCHER | {"autocomplete": "new-password"}),
         help_text="Token de um usuário do sistema com a permissão whatsapp_business_messaging. "
         "Criptografado no banco e nunca exibido.",
     )
@@ -24,7 +36,7 @@ class WhatsAppConfigurationForm(forms.ModelForm):
         label="Chave secreta do app",
         required=False,
         strip=True,
-        widget=forms.PasswordInput(attrs={"autocomplete": "off", "class": "form-control", "spellcheck": "false"}),
+        widget=forms.PasswordInput(attrs=SEM_AUTOPREENCHER | {"autocomplete": "new-password"}),
         help_text="Meta for Developers → Configurações do app → Básico. Garante que só a Meta "
         "consiga entregar mensagens ao ERP.",
     )
@@ -32,6 +44,9 @@ class WhatsAppConfigurationForm(forms.ModelForm):
     class Meta:
         model = WhatsAppConfiguration
         fields = (
+            "provedor",
+            "gateway_url",
+            "gateway_token",
             "phone_number_id",
             "business_account_id",
             "access_token",
@@ -44,6 +59,10 @@ class WhatsAppConfigurationForm(forms.ModelForm):
             "handoff_keywords",
         )
         widgets = {
+            "provedor": forms.RadioSelect(attrs={"class": "choice-pill-input"}),
+            "gateway_url": forms.URLInput(
+                attrs=SEM_AUTOPREENCHER | {"autocomplete": "url", "placeholder": "https://whatsapp-qr-xxxx.onrender.com"}
+            ),
             "phone_number_id": forms.TextInput(attrs={"class": "form-control", "inputmode": "numeric"}),
             "business_account_id": forms.TextInput(attrs={"class": "form-control", "inputmode": "numeric"}),
             "bot_instructions": forms.Textarea(
@@ -61,6 +80,13 @@ class WhatsAppConfigurationForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["provedor"].required = False
+        if not self.instance.pk:
+            self.initial.setdefault("provedor", WhatsAppConfiguration.Provedor.QRCODE)
+        if self.instance.pk and self.instance.gateway_token_hint:
+            self.fields["gateway_token"].help_text = (
+                f"Senha atual termina em …{self.instance.gateway_token_hint}. Em branco, mantém a atual."
+            )
         if self.instance.pk and self.instance.access_token_hint:
             self.fields["access_token"].help_text = (
                 f"Token atual termina em …{self.instance.access_token_hint}. Em branco, mantém o atual."
@@ -74,6 +100,10 @@ class WhatsAppConfigurationForm(forms.ModelForm):
             raise forms.ValidationError("Use somente os números do ID mostrado pela Meta.")
         return value
 
+    def clean_provedor(self):
+        # Sem escolha (integrações antigas), continua a API oficial.
+        return self.cleaned_data.get("provedor") or self.instance.provedor or WhatsAppConfiguration.Provedor.META
+
     def clean_phone_number_id(self):
         return self._clean_id("phone_number_id")
 
@@ -84,6 +114,26 @@ class WhatsAppConfigurationForm(forms.ModelForm):
         cleaned = super().clean()
         token = cleaned.get("access_token")
         secret = cleaned.get("app_secret")
+        gateway_token = cleaned.get("gateway_token")
+        if cleaned.get("provedor") == WhatsAppConfiguration.Provedor.QRCODE:
+            url = (cleaned.get("gateway_url") or "").strip().rstrip("/")
+            if not url:
+                self.add_error("gateway_url", "Informe o endereço do serviço de QR code.")
+            elif not url.startswith("https://") and not url.startswith("http://localhost"):
+                self.add_error("gateway_url", "Use o endereço completo, começando com https://.")
+            cleaned["gateway_url"] = url
+            if not gateway_token and not self.instance.has_gateway_token:
+                self.add_error("gateway_token", "Informe a senha do serviço (GATEWAY_TOKEN).")
+            if gateway_token and (len(gateway_token) < 24 or any(c.isspace() for c in gateway_token)):
+                self.add_error("gateway_token", "Use uma senha de 24 caracteres ou mais, sem espaços.")
+            if gateway_token:
+                try:
+                    validate_encryption_key()
+                except ImproperlyConfigured as exc:
+                    self.add_error(None, str(exc))
+            return cleaned
+        if not cleaned.get("phone_number_id"):
+            self.add_error("phone_number_id", "Informe o ID do número de telefone.")
         if not token and not self.instance.has_access_token:
             self.add_error("access_token", "Informe o token de acesso.")
         if not secret and not self.instance.has_app_secret:
@@ -103,6 +153,14 @@ class WhatsAppConfigurationForm(forms.ModelForm):
         instance = super().save(commit=False)
         token = self.cleaned_data.get("access_token")
         secret = self.cleaned_data.get("app_secret")
+        gateway_token = self.cleaned_data.get("gateway_token")
+        if gateway_token:
+            instance.gateway_token_encrypted = encrypt_text(gateway_token)
+            instance.gateway_token_hint = gateway_token[-4:]
+        if "provedor" in self.changed_data or gateway_token or "gateway_url" in self.changed_data:
+            instance.last_test_at = None
+            instance.last_test_ok = False
+            instance.last_test_message = ""
         if token:
             instance.access_token_encrypted = encrypt_text(token)
             instance.access_token_hint = token[-4:]
