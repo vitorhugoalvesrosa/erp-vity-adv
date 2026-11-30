@@ -238,7 +238,7 @@ MODULES = {
         "select_related": ("processo", "responsavel"),
     },
     "tarefas": {
-        "title": "Agenda e tarefas",
+        "title": "Tarefas",
         "singular": "tarefa",
         "feminine": True,
         "app": "juridico",
@@ -866,6 +866,11 @@ def record_list(request, module):
         from .processos_views import lista as lista_processos
 
         return lista_processos(request)
+    if module in ("prazos", "tarefas"):
+        # Prazos e tarefas ficam concentrados na Agenda (visão Lista).
+        from .agenda_views import url_agenda
+
+        return redirect(url_agenda(visao="lista", tipo=module, q=request.GET.get("q", "")[:100]))
     config = _get_module(module)
     _require_permission(request, f"{config['app']}.view_{config['model']._meta.model_name}")
 
@@ -1036,6 +1041,11 @@ def record_edit(request, module, pk=None):
             )
         if module == "contas" and request.GET.get("depois") == "documentos":
             return redirect("cliente-documentos", pk=saved.pk)
+        if module in ("prazos", "tarefas"):
+            from .agenda_views import url_agenda
+
+            data = saved.data_vencimento if module == "prazos" else saved.vencimento
+            return redirect(url_agenda(visao="semana", data=data.isoformat()) if data else url_agenda(visao="lista"))
         return redirect("record-list", module=module)
 
     return render(
