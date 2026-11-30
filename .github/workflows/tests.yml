@@ -33,6 +33,23 @@ jobs:
       - run: python manage.py makemigrations --check --dry-run
       - run: python manage.py test
 
+  whatsapp-qr:
+    # Serviço do WhatsApp por QR code (deploy/whatsapp-qr): testes da conversão de mensagens
+    # e da sessão guardada no banco.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: deploy/whatsapp-qr
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: deploy/whatsapp-qr/package-lock.json
+      - run: npm ci
+      - run: npm test
+
   deploy:
     # Publica a PRODUÇÃO no Render somente depois que os testes passam na main
     # (secret RENDER_DEPLOY_HOOK_URL). O ambiente DEV é independente e é publicado
