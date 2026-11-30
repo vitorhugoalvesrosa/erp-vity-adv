@@ -117,8 +117,8 @@ def lista(request):
     if request.GET.get("urgentes") == "1":
         queryset = queryset.filter(Q(urgente=True) | Q(urgente_ia=True))
 
-    # Não tratadas: as mais antigas primeiro (são as que vencem antes). Nas demais, as recentes primeiro.
-    ordem = request.GET.get("ordem") or ("antigas" if aba == "pendentes" else "recentes")
+    # Mais recentes primeiro em todas as abas; "Mais antigas primeiro" continua disponível no filtro.
+    ordem = request.GET.get("ordem") or "recentes"
     if ordem == "antigas":
         queryset = queryset.order_by("publicada_em", "capturada_em", "pk")
     else:

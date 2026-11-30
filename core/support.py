@@ -327,10 +327,13 @@ ARTIGOS = [
         "Atendimento pelo WhatsApp",
         "Em Atendimento WhatsApp chegam todas as mensagens do número do escritório. O bot faz o primeiro "
         "atendimento; clique em “Assumir conversa” para responder (ao responder, o bot para). “Devolver ao bot” "
-        "religa o atendimento automático e “Encerrar” fecha a conversa. Para chamar alguém pela primeira vez ou "
-        "depois de 24 h sem resposta do cliente, use “Nova conversa” com um modelo aprovado pela Meta.",
+        "religa o atendimento automático e “Encerrar” fecha a conversa. O número pode ser conectado de duas "
+        "formas, em Administração → WhatsApp: lendo um QR code com o celular (como no WhatsApp Web), em que "
+        "“Nova conversa” e as respostas funcionam a qualquer momento; ou pela API oficial da Meta, em que para "
+        "chamar alguém pela primeira vez ou depois de 24 h sem resposta do cliente é preciso um modelo aprovado.",
         perm="crm.view_conversawhatsapp",
-        palavras="whatsapp mensagem conversa bot assumir devolver encerrar modelo 24 horas janela enviar arquivo",
+        palavras="whatsapp mensagem conversa bot assumir devolver encerrar modelo 24 horas janela enviar arquivo "
+        "qr code qrcode celular conectar aparelho conectado",
         url_name="whatsapp-inbox",
     ),
     Artigo(
