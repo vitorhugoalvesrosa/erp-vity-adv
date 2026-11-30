@@ -6558,3 +6558,62 @@ body:has(.wa-composer, .wa-window-closed) .vity-window {
 .pub-prazo-form .form-control {
     width: 80px;
 }
+
+/* ---------- Processos (ERP + DJEN, com pesquisa) ---------- */
+
+.notice.proc-notice {
+    margin: 0 0 16px;
+}
+
+.proc-kpi-data {
+    font-size: 18px;
+}
+
+.proc-search {
+    display: grid;
+    gap: 12px;
+    margin-bottom: 16px;
+    padding: 16px;
+}
+
+.proc-search-main {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.proc-search-main .search-bar {
+    flex: 1 1 320px;
+    max-width: none;
+    margin-bottom: 0;
+}
+
+.proc-search-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px;
+}
+
+.proc-search-filters label {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.proc-search-filters .form-select {
+    min-width: 180px;
+    max-width: 100%;
+}
+
+.proc-count {
+    margin: 0;
+    padding: 12px 16px 0;
+    font-size: 13px;
+}
+
+.row-actions form {
+    display: inline;
+}

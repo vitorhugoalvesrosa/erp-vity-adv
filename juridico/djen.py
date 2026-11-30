@@ -233,6 +233,10 @@ def advogados_citados(item):
     return citados
 
 
+def _separar(texto):
+    return {nome.strip() for nome in (texto or "").split(", ") if nome.strip()}
+
+
 def _juntar(nomes):
     return ", ".join(sorted(nomes))[:500]
 
@@ -315,14 +319,16 @@ def sincronizar_advogado(advogado: Advogado, dias=365, espera=time.sleep):
     with transaction.atomic():
         for digitos, info in encontrados.items():
             registro, _ = ProcessoEncontrado.objects.get_or_create(numero_cnj=info["numero_cnj"])
-            registro.tribunal = info.get("tribunal", "")
-            registro.orgao = info.get("orgao", "")
-            registro.classe = info.get("classe", "")
-            registro.polo_ativo = _juntar(info["ativo"])
-            registro.polo_passivo = _juntar(info["passivo"])
-            registro.ultima_publicacao = info["data"]
-            registro.total_publicacoes = info["total"]
-            registro.link = info.get("link", "")
+            registro.tribunal = info.get("tribunal") or registro.tribunal
+            registro.orgao = info.get("orgao") or registro.orgao
+            registro.classe = info.get("classe") or registro.classe
+            # Soma ao que já existia: a atualização diária só lê os últimos dias.
+            registro.polo_ativo = _juntar(info["ativo"] | _separar(registro.polo_ativo))
+            registro.polo_passivo = _juntar(info["passivo"] | _separar(registro.polo_passivo))
+            if not registro.ultima_publicacao or (info["data"] and info["data"] >= registro.ultima_publicacao):
+                registro.ultima_publicacao = info["data"]
+                registro.link = info.get("link", "") or registro.link
+            registro.total_publicacoes = max(registro.total_publicacoes or 0, info["total"])
             outros = {
                 (o["oab_numero"], o["oab_uf"]): o for o in registro.outros_advogados or [] if isinstance(o, dict)
             }
@@ -348,6 +354,10 @@ def sincronizar_advogado(advogado: Advogado, dias=365, espera=time.sleep):
                 PublicacaoDJEN.objects.update_or_create(
                     djen_id=pub["djen_id"], defaults={**pub, "encontrado": registro}
                 )
+            if info["publicacoes"]:
+                total_salvo = registro.publicacoes.count()
+                if total_salvo > registro.total_publicacoes:
+                    ProcessoEncontrado.objects.filter(pk=registro.pk).update(total_publicacoes=total_salvo)
         # Cada comunicação nova também entra na fila de Publicações como não tratada.
         resumo["novas_publicacoes"] = salvar_publicacoes(itens, advogado, existentes)
     mensagem = f"{resumo['processos']} processo(s) em {resumo['publicacoes']} publicação(ões)"

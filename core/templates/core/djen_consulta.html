@@ -17,7 +17,7 @@
                 <a class="button" href="{{ link_cadastro }}">Cadastrar processo</a>
             {% endif %}
             {% if encontrado.link %}<a class="button button-secondary" href="{{ encontrado.link }}" target="_blank" rel="noopener noreferrer">Ver no tribunal ↗</a>{% endif %}
-            {% if advogado_origem %}<a class="button button-secondary" href="{% url 'advogado-detalhe' pk=advogado_origem.pk %}">Voltar</a>{% else %}<a class="button button-secondary" href="{% url 'djen-consultas' %}">Voltar</a>{% endif %}
+            {% if voltar_advogado %}<a class="button button-secondary" href="{% url 'advogado-detalhe' pk=advogado_origem.pk %}">Voltar</a>{% else %}<a class="button button-secondary" href="{% url 'record-list' module='processos' %}?situacao=djen">Voltar</a>{% endif %}
         </div>
     </header>
 

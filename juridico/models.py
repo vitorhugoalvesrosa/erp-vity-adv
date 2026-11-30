@@ -72,6 +72,8 @@ class Advogado(models.Model):
     observacoes = models.TextField("Observações", blank=True)
     ultima_busca_em = models.DateTimeField("Última busca no DJEN", null=True, blank=True, editable=False)
     ultima_busca_mensagem = models.CharField(max_length=255, blank=True, editable=False)
+    # Início da busca automática em andamento (serve de trava entre os processos do servidor).
+    busca_iniciada_em = models.DateTimeField(null=True, blank=True, editable=False)
     criado_em = models.DateTimeField(auto_now_add=True)
 
     class Meta:

@@ -18,7 +18,8 @@ class ReconciliarMigrationsTests(TransactionTestCase):
 
     def test_troca_os_nomes_antigos_pelos_novos(self):
         # Simula o DEV: as renomeadas constam com o nome antigo e as atuais não constam.
-        self.qs.filter(name__in=["0010_tarefa_recorrencia", "0011_audiencia_tipo_publicacao_djen"]).delete()
+        # Migrations posteriores às renomeadas ainda não existiam no DEV naquele momento.
+        self.qs.filter(name__gte="0010").delete()
         self.recorder.record_applied("juridico", "0008_tarefa_recorrencia")
         self.recorder.record_applied("juridico", "0009_audiencia_tipo_publicacao_djen")
 

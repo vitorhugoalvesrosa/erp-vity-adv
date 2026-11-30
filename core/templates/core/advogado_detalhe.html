@@ -14,7 +14,7 @@
             {% if advogado.dados_bancarios and perms.financeiro.view_comissaoparceiro %}<p class="muted">Dados bancários: {{ advogado.dados_bancarios }}{% if advogado.titular_conta %} · Titular: {{ advogado.titular_conta }}{% endif %}</p>{% endif %}
         </div>
         <div class="page-heading-actions">
-            <a class="button button-secondary" href="{% url 'djen-consultas' %}">Consultas salvas</a>
+            <a class="button button-secondary" href="{% url 'record-list' module='processos' %}?advogado={{ advogado.pk }}">Ver processos em Processos</a>
             {% if perms.juridico.change_advogado %}<a class="button button-secondary" href="{% url 'record-edit' module='advogados' pk=advogado.pk %}">Editar</a>{% endif %}
             <a class="button button-secondary" href="{% url 'record-list' module='advogados' %}">Voltar</a>
         </div>
@@ -28,7 +28,9 @@
                     <h2>Buscar processos da OAB no DJEN</h2>
                     <p>
                         Procura nas publicações do Diário de Justiça Eletrônico Nacional (CNJ) os processos em que a {{ advogado.oab }} aparece.
-                        {% if advogado.ultima_busca_em %}Última busca em {{ advogado.ultima_busca_em|date:"d/m/Y H:i" }}: {{ advogado.ultima_busca_mensagem }}.{% endif %}
+                        {% if busca_em_andamento %}<strong>Busca automática em andamento</strong> (iniciada às {{ advogado.busca_iniciada_em|date:"H:i" }}). Atualize a página em alguns minutos.
+                        {% elif advogado.ultima_busca_em %}Última busca em {{ advogado.ultima_busca_em|date:"d/m/Y H:i" }}: {{ advogado.ultima_busca_mensagem }}.{% endif %}
+                        {% if busca_automatica %}A busca roda sozinha ao cadastrar a OAB e é atualizada uma vez por dia.{% endif %}
                     </p>
                 </div>
             </div>

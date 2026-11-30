@@ -117,7 +117,7 @@ class DJENConsultaTests(Base):
         self.assertContains(pagina, "Dr. Parceiro")
         ficha = self.client.get(reverse("advogado-detalhe", args=[self.katia.pk]))
         self.assertContains(ficha, reverse("encontrado-consulta", args=[encontrado.pk]))
-        lista = self.client.get(reverse("djen-consultas") + "?q=TRF2")
+        lista = self.client.get(reverse("djen-consultas") + "?q=TRF2", follow=True)  # agora em Processos
         self.assertContains(lista, CNJ)
 
     def test_parceiro_vinculado_ao_processo_existente(self):

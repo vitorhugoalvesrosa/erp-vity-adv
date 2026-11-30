@@ -1,4 +1,5 @@
 import os
+import sys
 from pathlib import Path
 
 import dj_database_url
@@ -206,6 +207,11 @@ CONFIG_ENCRYPTION_KEY = os.getenv("CONFIG_ENCRYPTION_KEY", "")
 # ponto de acesso no Brasil (deploy/djen-proxy/) e informe o token combinado.
 DJEN_BASE_URL = os.getenv("DJEN_BASE_URL", "")
 DJEN_PROXY_TOKEN = os.getenv("DJEN_PROXY_TOKEN", "")
+# Ao cadastrar a OAB de um advogado (e uma vez por dia depois disso), o ERP busca sozinho os
+# processos no DJEN, em segundo plano. Desligado nos testes para não acessar a internet.
+DJEN_BUSCA_AUTOMATICA = os.getenv("DJEN_BUSCA_AUTOMATICA", "1") == "1" and "test" not in sys.argv
+DJEN_BUSCA_EM_SEGUNDO_PLANO = True
+DJEN_ATUALIZAR_A_CADA_HORAS = int(os.getenv("DJEN_ATUALIZAR_A_CADA_HORAS", "24"))
 
 # WhatsApp Cloud API e IA do primeiro atendimento
 WHATSAPP_PHONE_ID = os.getenv("WHATSAPP_PHONE_ID", "")
