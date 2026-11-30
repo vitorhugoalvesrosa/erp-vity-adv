@@ -1045,11 +1045,21 @@ class FrontendPermissionTests(TestCase):
         request = RequestFactory().post(
             "/app/contas/novo/",
             {
+                "tipo_pessoa": "pj",
                 "nome": "Conta de teste",
-                "documento": "987654321",
+                "documento": "12.345.678/0001-90",
                 "email": "cliente@example.com",
                 "telefone": "11999999999",
                 "status": "lead",
+                "representante_nome": "Fulano Representante",
+                "representante_cpf": "111.222.333-44",
+                "representante_nacionalidade": "brasileiro",
+                "representante_estado_civil": "casado",
+                "cep": "01001000",
+                "endereco": "Praça da Sé, 1",
+                "bairro": "Sé",
+                "cidade": "São Paulo",
+                "uf": "SP",
             },
         )
         request.user = self.manager
