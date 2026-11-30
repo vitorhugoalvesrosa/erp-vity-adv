@@ -115,7 +115,7 @@ class DJENConsultaTests(Base):
         self.assertContains(pagina, "Sentença publicada.")
         self.assertContains(pagina, "Cadastrar como parceiro")  # Dra. Outra ainda não cadastrada
         self.assertContains(pagina, "Dr. Parceiro")
-        ficha = self.client.get(reverse("advogado-detalhe", args=[self.katia.pk]))
+        ficha = self.client.get(reverse("advogado-detalhe", args=[self.katia.pk]), follow=True)
         self.assertContains(ficha, reverse("encontrado-consulta", args=[encontrado.pk]))
         lista = self.client.get(reverse("djen-consultas") + "?q=TRF2", follow=True)  # agora em Processos
         self.assertContains(lista, CNJ)

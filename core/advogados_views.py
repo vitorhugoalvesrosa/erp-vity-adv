@@ -12,8 +12,7 @@ from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from juridico import djen_automatico
-from juridico.djen import DJENErro, configuracao_proxy, sincronizar_advogado
+from juridico.djen import DJENErro, sincronizar_advogado
 from juridico.models import Advogado, ProcessoEncontrado
 
 logger = logging.getLogger(__name__)
@@ -46,35 +45,49 @@ def _link_cadastro(encontrado, advogado):
     return f"{reverse('record-create', args=['processos'])}?{query}"
 
 
+def processos_do_advogado(advogado_pk=None):
+    url = reverse("record-list", args=["processos"])
+    return f"{url}?{urlencode({'advogado': advogado_pk})}" if advogado_pk else url
+
+
 @login_required
 def advogado_detalhe(request, pk):
-    _require(request, "juridico.view_advogado")
+    """A consulta saiu da tela do advogado: os processos dele ficam em Processos, já filtrados."""
+    _require(request, "juridico.view_advogado", "juridico.view_processo")
     advogado = get_object_or_404(Advogado, pk=pk)
-    processos = advogado.processos.select_related("cliente").order_by("-atualizado_em")
-    novos = list(
-        advogado.processos_encontrados.filter(situacao=ProcessoEncontrado.Situacao.NOVO).prefetch_related("advogados")
+    return redirect(processos_do_advogado(advogado.pk))
+
+
+def buscar_e_avisar(request, advogado, dias):
+    """Busca a OAB no DJEN agora (na hora) e deixa o resultado em mensagens."""
+    try:
+        resumo = sincronizar_advogado(advogado, dias=dias)
+    except DJENErro as exc:
+        messages.error(request, f"{advogado.oab}: {exc}")
+        return None
+    except Exception as exc:  # nunca deixar a busca virar erro 500
+        logger.exception("Falha inesperada na busca do DJEN para o advogado %s", advogado.pk)
+        messages.error(
+            request,
+            f"Erro inesperado na busca ({type(exc).__name__}). Tente de novo; se repetir, verifique o log do Render.",
+        )
+        return None
+    if not resumo["processos"]:
+        messages.info(request, f"Nenhuma publicação da {advogado.oab} no período no DJEN.")
+        return resumo
+    texto = (
+        f"{advogado.nome}: {resumo['processos']} processo(s) em {resumo['publicacoes']} publicação(ões) — "
+        f"{resumo['vinculados']} já no ERP (vinculados ao advogado) e {resumo['novos']} ainda não cadastrados."
     )
-    for item in novos:
-        item.link_cadastro = _link_cadastro(item, advogado)
-    ignorados = advogado.processos_encontrados.filter(situacao=ProcessoEncontrado.Situacao.IGNORADO)
-    return render(
-        request,
-        "core/advogado_detalhe.html",
-        {
-            "page_title": advogado.nome,
-            "active_module": "advogados",
-            "advogado": advogado,
-            "processos": processos,
-            "novos": novos,
-            "ignorados": ignorados,
-            "periodos": PERIODOS,
-            "proxy_configurado": bool(configuracao_proxy()[0]),
-            "busca_em_andamento": djen_automatico.em_andamento(advogado),
-            "busca_automatica": djen_automatico.ativa(),
-            "can_search": request.user.has_perm("juridico.change_advogado"),
-            "can_add_processo": request.user.has_perm("juridico.add_processo"),
-        },
-    )
+    if resumo.get("parceiros"):
+        texto += f" {resumo['parceiros']} vínculo(s) de parceiros/associados citados nas mesmas publicações."
+    novas = resumo.get("novas_publicacoes", 0)
+    if novas:
+        texto += f" {novas} publicação(ões) nova(s) entraram na fila de Publicações."
+    messages.success(request, texto)
+    if resumo.get("incompleto"):
+        messages.warning(request, "Havia mais publicações do que o limite de uma busca. Busque com um período menor.")
+    return resumo
 
 
 @login_required
@@ -87,36 +100,8 @@ def advogado_buscar_djen(request, pk):
     except ValueError:
         dias = 365
     dias = dias if dias in dict(PERIODOS) else 365
-    try:
-        resumo = sincronizar_advogado(advogado, dias=dias)
-    except DJENErro as exc:
-        messages.error(request, str(exc))
-    except Exception as exc:  # nunca deixar a busca virar erro 500
-        logger.exception("Falha inesperada na busca do DJEN para o advogado %s", advogado.pk)
-        messages.error(
-            request,
-            f"Erro inesperado na busca ({type(exc).__name__}). Tente de novo; se repetir, verifique o log do Render.",
-        )
-    else:
-        if not resumo["processos"]:
-            messages.info(request, f"Nenhuma publicação da {advogado.oab} no período no DJEN.")
-        else:
-            texto = (
-                f"{resumo['processos']} processo(s) encontrados em {resumo['publicacoes']} publicação(ões): "
-                f"{resumo['vinculados']} já estavam no ERP e foram vinculados, {resumo['novos']} ainda não cadastrados."
-            )
-            if resumo.get("parceiros"):
-                texto += f" {resumo['parceiros']} vínculo(s) de parceiros/associados citados nas mesmas publicações."
-            novas = resumo.get("novas_publicacoes", 0)
-            texto += (
-                f" {novas} publicação(ões) nova(s) entraram na fila de Publicações como não tratadas."
-                if novas
-                else " Nenhuma publicação nova: as encontradas já estavam na fila."
-            )
-            messages.success(request, texto)
-            if resumo.get("incompleto"):
-                messages.warning(request, "Havia mais publicações do que o limite de uma busca. Busque com um período menor.")
-    return redirect("advogado-detalhe", pk=advogado.pk)
+    buscar_e_avisar(request, advogado, dias)
+    return redirect(processos_do_advogado(advogado.pk))
 
 
 def _link_parceiro(outro):

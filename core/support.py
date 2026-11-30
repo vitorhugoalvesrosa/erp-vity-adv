@@ -112,12 +112,11 @@ ARTIGOS = [
         "advogados-djen",
         "Advogados e busca de processos no DJEN",
         "Em Advogados, cadastre cada advogado com OAB e UF e marque se é principal, associado ou parceiro (com "
-        "telefone, e-mail e dados bancários). Ao salvar a OAB, a busca no DJEN começa sozinha e os processos "
-        "aparecem em Processos em alguns minutos. Na ficha do advogado, “Buscar processos” refaz a busca: os que já "
-        "existem no sistema são vinculados e os novos ficam listados para cadastrar ou ignorar. Clique no número "
-        "do processo para ver a consulta salva, com o texto das publicações, sem abrir o site do tribunal. Os "
-        "outros advogados citados nas mesmas publicações aparecem ali; use “Cadastrar como parceiro” e, nas "
-        "próximas buscas, eles também são vinculados ao processo. “Ver processos em Processos” lista tudo o que já foi encontrado.",
+        "telefone, e-mail e dados bancários). Ao salvar a OAB, o ERP busca sozinho no DJEN os processos dele e "
+        "eles aparecem na tela Processos, com o nome do advogado. Para buscar de novo, use “Buscar no DJEN” na "
+        "tela Processos (um advogado ou todos). Em Advogados, “Processos” abre a tela Processos já filtrada pelo "
+        "advogado. Os outros advogados citados nas publicações aparecem na consulta de cada processo; use "
+        "“Cadastrar como parceiro” e, nas próximas buscas, eles também são vinculados.",
         perm="juridico.view_advogado",
         palavras="advogado oab djen buscar processos parceiro associado principal comunicacao diario consulta publicacao banco",
         **_modulo("advogados"),
