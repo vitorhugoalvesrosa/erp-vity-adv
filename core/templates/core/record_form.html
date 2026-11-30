@@ -5,7 +5,7 @@
         <div>
             <p class="eyebrow">{{ section }} · {{ module.title }}</p>
             <h1>{{ page_title }}</h1>
-            <p>{% if active_module == "contratos" %}Complete o escopo, as condições comerciais e a vigência antes de emitir a minuta em PDF.{% else %}Preencha os campos abaixo para salvar as informações.{% endif %}</p>
+            <p>{% if active_module == "contratos" %}Complete o escopo, as condições comerciais e a vigência antes de emitir a minuta em PDF.{% elif active_module == "contas" %}Os campos com * são obrigatórios. Só o RG pode ficar em branco.{% else %}Preencha os campos abaixo para salvar as informações.{% endif %}</p>
         </div>
     </header>
 
@@ -26,7 +26,7 @@
                         {% elif field.field.widget.input_type == "checkbox" and not field.field.widget.allow_multiple_selected %}
                             <label class="form-checkbox-row" for="{{ field.id_for_label }}">{{ field }} {{ field.label }}</label>
                         {% else %}
-                            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                            <label for="{{ field.id_for_label }}">{{ field.label }}{% if active_module == "contas" and field.field.required or active_module == "contas" and field.field.obrigatorio_condicional %}<span class="campo-obrigatorio" aria-hidden="true"> *</span>{% endif %}</label>
                             {{ field }}
                         {% endif %}
                         {{ field.errors }}
