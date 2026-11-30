@@ -4,6 +4,7 @@ A API é pública, mas só atende acessos vindos do Brasil. Fora do Brasil (o Re
 EUA), aponte DJEN_BASE_URL para um ponto de acesso no Brasil — veja deploy/djen-proxy/.
 """
 
+import hashlib
 import json
 import time
 from datetime import date, timedelta
@@ -16,7 +17,16 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from .models import Advogado, Processo, ProcessoEncontrado, PublicacaoDJEN, somente_digitos
+from .teor import limpar_teor
+from .models import (
+    Advogado,
+    Processo,
+    ProcessoEncontrado,
+    Publicacao,
+    PublicacaoDJEN,
+    proximo_dia_util,
+    somente_digitos,
+)
 
 URL_OFICIAL = "https://comunicaapi.pje.jus.br/api/v1/comunicacao"
 POR_PAGINA = 100
@@ -183,7 +193,7 @@ def agrupar_por_processo(itens):
                     "tribunal": str(item.get("siglaTribunal") or "")[:30],
                     "orgao": str(item.get("nomeOrgao") or "")[:255],
                     "tipo": str(item.get("tipoComunicacao") or item.get("tipoDocumento") or "")[:120],
-                    "texto": str(item.get("texto") or ""),
+                    "texto": limpar_teor(item.get("texto")),
                     "link": link_item[:500] if link_item.startswith("https://") else "",
                     "advogados": "; ".join(f"{a['nome']} (OAB/{a['oab_uf']} {a['oab_numero']})" for a in citados)[:1000],
                 }
@@ -222,8 +232,66 @@ def advogados_citados(item):
     return citados
 
 
+def _separar(texto):
+    return {nome.strip() for nome in (texto or "").split(", ") if nome.strip()}
+
+
 def _juntar(nomes):
     return ", ".join(sorted(nomes))[:500]
+
+
+def _texto(item):
+    return limpar_teor(item.get("texto"))
+
+
+def _djen_id(item, digitos, data, texto):
+    chave = str(item.get("id") or item.get("hash") or "").strip()
+    if chave:
+        return chave[:64]
+    return hashlib.sha1(f"{digitos}|{data}|{texto[:500]}".encode()).hexdigest()
+
+
+def salvar_publicacoes(itens, advogado, processos_por_digitos):
+    """Grava cada comunicação do DJEN como publicação não tratada. Devolve quantas eram novas."""
+    novas = []
+    vistos = set()
+    for item in itens:
+        if not isinstance(item, dict):
+            continue
+        digitos = somente_digitos(item.get("numero_processo") or item.get("numeroprocessocommascara"))
+        data = _data(item.get("data_disponibilizacao") or item.get("datadisponibilizacao") or "")
+        if not data:
+            continue
+        texto = _texto(item)
+        chave = _djen_id(item, digitos, data, texto)
+        if chave in vistos:
+            continue
+        vistos.add(chave)
+        tipo = str(item.get("tipoComunicacao") or "").strip()
+        classe = str(item.get("nomeClasse") or "").strip()
+        link = str(item.get("link") or "")
+        novas.append(
+            Publicacao(
+                djen_id=chave,
+                processo=processos_por_digitos.get(digitos),
+                numero_processo=formatar_cnj(digitos) if len(digitos) == 20 else "",
+                monitoramento=f"{advogado.nome} ({advogado.oab})"[:255],
+                tribunal=str(item.get("siglaTribunal") or "DJEN")[:100],
+                orgao=str(item.get("nomeOrgao") or "")[:255],
+                tipo_comunicacao=tipo[:100],
+                titulo=(" · ".join(filter(None, [tipo or "Comunicação", classe])))[:255],
+                conteudo=texto or "Publicação sem texto no DJEN. Abra o inteiro teor.",
+                disponibilizada_em=data,
+                publicada_em=proximo_dia_util(data),
+                link=link[:500] if link.startswith("https://") else "",
+            )
+        )
+    existentes = set(
+        Publicacao.objects.filter(djen_id__in=[p.djen_id for p in novas]).values_list("djen_id", flat=True)
+    )
+    novas = [p for p in novas if p.djen_id not in existentes]
+    Publicacao.objects.bulk_create(novas, ignore_conflicts=True)
+    return len(novas)
 
 
 def sincronizar_advogado(advogado: Advogado, dias=365, espera=time.sleep):
@@ -245,14 +313,16 @@ def sincronizar_advogado(advogado: Advogado, dias=365, espera=time.sleep):
     with transaction.atomic():
         for digitos, info in encontrados.items():
             registro, _ = ProcessoEncontrado.objects.get_or_create(numero_cnj=info["numero_cnj"])
-            registro.tribunal = info.get("tribunal", "")
-            registro.orgao = info.get("orgao", "")
-            registro.classe = info.get("classe", "")
-            registro.polo_ativo = _juntar(info["ativo"])
-            registro.polo_passivo = _juntar(info["passivo"])
-            registro.ultima_publicacao = info["data"]
-            registro.total_publicacoes = info["total"]
-            registro.link = info.get("link", "")
+            registro.tribunal = info.get("tribunal") or registro.tribunal
+            registro.orgao = info.get("orgao") or registro.orgao
+            registro.classe = info.get("classe") or registro.classe
+            # Soma ao que já existia: a atualização diária só lê os últimos dias.
+            registro.polo_ativo = _juntar(info["ativo"] | _separar(registro.polo_ativo))
+            registro.polo_passivo = _juntar(info["passivo"] | _separar(registro.polo_passivo))
+            if not registro.ultima_publicacao or (info["data"] and info["data"] >= registro.ultima_publicacao):
+                registro.ultima_publicacao = info["data"]
+                registro.link = info.get("link", "") or registro.link
+            registro.total_publicacoes = max(registro.total_publicacoes or 0, info["total"])
             outros = {
                 (o["oab_numero"], o["oab_uf"]): o for o in registro.outros_advogados or [] if isinstance(o, dict)
             }
@@ -278,6 +348,12 @@ def sincronizar_advogado(advogado: Advogado, dias=365, espera=time.sleep):
                 PublicacaoDJEN.objects.update_or_create(
                     djen_id=pub["djen_id"], defaults={**pub, "encontrado": registro}
                 )
+            if info["publicacoes"]:
+                total_salvo = registro.publicacoes.count()
+                if total_salvo > registro.total_publicacoes:
+                    ProcessoEncontrado.objects.filter(pk=registro.pk).update(total_publicacoes=total_salvo)
+        # Cada comunicação nova também entra na fila de Publicações como não tratada.
+        resumo["novas_publicacoes"] = salvar_publicacoes(itens, advogado, existentes)
     mensagem = f"{resumo['processos']} processo(s) em {resumo['publicacoes']} publicação(ões)"
     if total and total > len(itens):
         mensagem += f" — lidas {len(itens)} de {total}; busque de novo com período menor"

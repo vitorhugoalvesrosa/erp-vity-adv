@@ -1,0 +1,169 @@
+{% extends "core/base.html" %}
+
+{% block content %}
+    {% with voltar=request.get_full_path %}
+    <header class="page-heading">
+        <div>
+            <p class="eyebrow">Jurídico · Processos</p>
+            <h1>Processos</h1>
+            <p>Os processos do escritório e os encontrados no DJEN pelas OABs dos advogados cadastrados.</p>
+        </div>
+        <div class="page-heading-actions">
+            {% if can_add_advogado %}<a class="button button-secondary" href="{% url 'record-create' module='advogados' %}">Cadastrar OAB de advogado</a>{% endif %}
+            {% if can_add %}<a class="button" href="{% url 'record-create' module='processos' %}"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg> Novo processo</a>{% endif %}
+        </div>
+    </header>
+
+    {% if can_search %}
+        <form class="proc-djen" method="post" action="{% url 'processos-buscar-djen' %}" data-ai-form>
+            {% csrf_token %}
+            <span class="proc-djen-label"><svg class="icon" aria-hidden="true"><use href="#icon-radar"></use></svg> Buscar no DJEN</span>
+            <select class="form-select" name="advogado" aria-label="Advogado para buscar no DJEN">
+                <option value="">Todos os advogados</option>
+                {% for adv in advogados %}{% if adv.ativo %}<option value="{{ adv.pk }}" {% if advogado_id == adv.pk|stringformat:"s" %}selected{% endif %}>{{ adv.nome|truncatechars:32 }} · {{ adv.oab }}</option>{% endif %}{% endfor %}
+            </select>
+            <select class="form-select" name="dias" aria-label="Período">
+                {% for dias, rotulo in periodos %}<option value="{{ dias }}"{% if dias == 365 %} selected{% endif %}>{{ rotulo }}</option>{% endfor %}
+            </select>
+            <button class="button button-secondary" type="submit" data-loading-text="Buscando…">Buscar</button>
+            <span class="proc-djen-status muted">
+                {% if buscando %}<strong>Buscando agora…</strong> <a class="text-link" href="{{ voltar }}">atualizar</a>
+                {% elif advogado_filtrado and advogado_filtrado.ultima_busca_em %}Última busca de {{ advogado_filtrado.nome|truncatechars:24 }}: {{ advogado_filtrado.ultima_busca_em|date:"d/m H:i" }}
+                {% elif ultima_busca %}Última busca: {{ ultima_busca|date:"d/m H:i" }}{% if busca_automatica %} · atualiza sozinha 1× por dia{% endif %}
+                {% else %}Ainda não buscado{% endif %}
+            </span>
+        </form>
+        {% if not proxy_configurado %}
+            <div class="notice notice-warning proc-notice" role="note">
+                <strong>Ponto de acesso no Brasil não configurado.</strong>
+                O DJEN só aceita conexões do Brasil: configure em {% if user.is_superuser %}<a class="text-link" href="{% url 'integracao-api' servico='djen' %}">Administração → Integrações e APIs → DJEN</a>{% else %}Administração → Integrações e APIs → DJEN (peça ao administrador){% endif %}.
+            </div>
+        {% endif %}
+    {% elif buscando %}
+        <div class="notice notice-info proc-notice" role="status">Buscando processos no DJEN. Eles aparecem aqui em alguns minutos. <a class="text-link" href="{{ voltar }}">Atualizar</a></div>
+    {% endif %}
+
+    <form class="proc-search" method="get" role="search">
+        <input type="hidden" name="situacao" value="{{ aba }}">
+        <div class="search-bar">
+            <svg class="icon search-icon" aria-hidden="true"><use href="#icon-search"></use></svg>
+            <input class="form-control" type="search" name="q" value="{{ busca }}" placeholder="Pesquisar por número, parte, cliente, advogado ou OAB" aria-label="Pesquisar processos">
+        </div>
+        <select class="form-select" name="advogado" aria-label="Filtrar por advogado">
+            <option value="">Advogado: todos</option>
+            {% for adv in advogados %}<option value="{{ adv.pk }}" {% if advogado_id == adv.pk|stringformat:"s" %}selected{% endif %}>{{ adv.nome|truncatechars:32 }}{% if not adv.ativo %} (inativo){% endif %}</option>{% endfor %}
+        </select>
+        <select class="form-select" name="tribunal" aria-label="Filtrar por tribunal">
+            <option value="">Tribunal: todos</option>
+            {% for item in tribunais %}<option value="{{ item }}" {% if item == tribunal %}selected{% endif %}>{{ item }}</option>{% endfor %}
+        </select>
+        <select class="form-select" name="status" aria-label="Filtrar por status no ERP">
+            <option value="">Status: todos</option>
+            {% for valor, rotulo in status_choices %}<option value="{{ valor }}" {% if valor == status %}selected{% endif %}>{{ rotulo }}</option>{% endfor %}
+        </select>
+        <button class="button" type="submit">Pesquisar</button>
+        {% if has_filters %}<a class="text-link" href="?situacao={{ aba }}">Limpar</a>{% endif %}
+    </form>
+
+    <nav class="proc-tabs" aria-label="Origem dos processos">
+        {% for valor, rotulo in abas %}
+            <a class="proc-tab {% if aba == valor %}is-active{% endif %}" href="?situacao={{ valor }}{% if query_sem_aba %}&{{ query_sem_aba }}{% endif %}" {% if aba == valor %}aria-current="page"{% endif %}>
+                {{ rotulo }}
+                <span class="proc-tab-count {% if valor == 'djen' and totais.djen %}is-warning{% endif %}">{% if valor == "todos" %}{{ totais.todos }}{% elif valor == "erp" %}{{ totais.erp }}{% elif valor == "djen" %}{{ totais.djen }}{% else %}{{ totais.ignorados }}{% endif %}</span>
+            </a>
+        {% endfor %}
+    </nav>
+
+    <section class="panel">
+        {% if has_filters %}<p class="proc-count muted">{{ page_obj.paginator.count }} processo{{ page_obj.paginator.count|pluralize }} encontrado{{ page_obj.paginator.count|pluralize }}{% if busca %} para “{{ busca }}”{% endif %}</p>{% endif %}
+        <div class="table-wrap">
+            <table class="data-table data-table-stack">
+                <thead>
+                    <tr>
+                        <th>Número CNJ</th>
+                        <th>Partes / cliente</th>
+                        <th>Tribunal / órgão</th>
+                        <th>Advogado(s)</th>
+                        <th>Última publicação</th>
+                        <th>Situação</th>
+                        <th class="actions-col"><span class="visually-hidden">Ações</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for linha in page_obj %}
+                        <tr>
+                            <td class="num" data-label="Número CNJ">
+                                {% if linha.origem == "erp" %}<a class="text-link" href="{% url 'processo-ai' pk=linha.pk %}">{{ linha.numero }}</a>
+                                {% else %}<a class="text-link" href="{% url 'encontrado-consulta' pk=linha.pk %}">{{ linha.numero }}</a>{% endif %}
+                                {% if linha.classe %}<small class="cell-sub">{{ linha.classe }}</small>{% endif %}
+                            </td>
+                            <td data-label="Partes / cliente">
+                                {% if linha.origem == "erp" %}<strong>{{ linha.titulo }}</strong>{% endif %}
+                                {% if linha.polo_ativo %}<small class="cell-sub">Ativo: {{ linha.polo_ativo|truncatechars:120 }}</small>{% endif %}
+                                {% if linha.polo_passivo %}<small class="cell-sub">Passivo: {{ linha.polo_passivo|truncatechars:120 }}</small>{% endif %}
+                                {% if linha.cliente %}<small class="cell-sub">Cliente: {{ linha.cliente.nome }}</small>{% endif %}
+                            </td>
+                            <td data-label="Tribunal">{{ linha.tribunal|default:"—" }}{% if linha.orgao %}<small class="cell-sub">{{ linha.orgao }}</small>{% endif %}</td>
+                            <td data-label="Advogado(s)">
+                                {% for adv in linha.advogados %}
+                                    <a class="text-link" href="?advogado={{ adv.pk }}" title="Ver só os processos deste advogado">{{ adv.nome }}</a><small class="cell-sub">{{ adv.oab }}{% if adv.tipo == "parceiro" %} · parceiro{% endif %}</small>
+                                {% empty %}—{% endfor %}
+                            </td>
+                            <td class="num" data-label="Última publicação">
+                                {{ linha.ultima_publicacao|date:"d/m/Y"|default:"—" }}
+                                {% if linha.total_publicacoes %}<small class="cell-sub"><a class="text-link" href="{% url 'encontrado-consulta' pk=linha.encontrado.pk %}">{{ linha.total_publicacoes }} publicaç{{ linha.total_publicacoes|pluralize:"ão,ões" }}</a></small>{% endif %}
+                            </td>
+                            <td data-label="Situação">
+                                <span class="badge badge-{{ linha.tom }}">{% if linha.origem == "erp" %}No ERP · {% endif %}{{ linha.situacao }}</span>
+                                {% if linha.responsavel %}<small class="cell-sub">{{ linha.responsavel.get_full_name|default:linha.responsavel.username }}</small>{% endif %}
+                            </td>
+                            <td class="cell-actions">
+                                <div class="row-actions">
+                                    {% if linha.origem == "erp" %}
+                                        <a class="text-link" href="{% url 'processo-ai' pk=linha.pk %}"><svg class="icon" aria-hidden="true"><use href="#icon-spark"></use></svg> Ficha</a>
+                                        {% if can_change %}<a class="text-link" href="{% url 'record-edit' module='processos' pk=linha.pk %}">Editar</a>{% endif %}
+                                    {% else %}
+                                        <a class="text-link" href="{% url 'encontrado-consulta' pk=linha.pk %}">Ver publicações</a>
+                                        {% if can_add and linha.link_cadastro and not linha.ignorado %}<a class="text-link" href="{{ linha.link_cadastro }}">Cadastrar</a>{% endif %}
+                                        {% if can_ignore %}
+                                            <form method="post" action="{% url 'encontrado-situacao' pk=linha.pk %}">
+                                                {% csrf_token %}
+                                                <input type="hidden" name="next" value="{{ voltar }}">
+                                                <button class="text-link row-action-button" type="submit" name="acao" value="{% if linha.ignorado %}restaurar{% else %}ignorar{% endif %}">{% if linha.ignorado %}Restaurar{% else %}Ignorar{% endif %}</button>
+                                            </form>
+                                        {% endif %}
+                                    {% endif %}
+                                </div>
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr>
+                            <td class="cell-full" colspan="7">
+                                <div class="empty-state">
+                                    <span class="empty-icon"><svg class="icon" aria-hidden="true"><use href="#icon-{% if has_filters %}search{% else %}inbox{% endif %}"></use></svg></span>
+                                    {% if has_filters %}
+                                        <strong>Nada encontrado</strong><p>Tente outro termo ou limpe a pesquisa.</p>
+                                    {% elif buscando %}
+                                        <strong>Buscando no DJEN…</strong><p>Os processos aparecem aqui em alguns minutos.</p>
+                                    {% else %}
+                                        <strong>Nenhum processo ainda</strong><p>Cadastre a OAB de um advogado: o ERP busca sozinho os processos dele no DJEN.</p>
+                                    {% endif %}
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if page_obj.paginator.num_pages > 1 %}
+            <footer class="pagination">
+                <span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
+                <div class="pagination-actions">
+                    {% if page_obj.has_previous %}<a class="pagination-link" href="?{{ query_string }}&page={{ page_obj.previous_page_number }}">Anterior</a>{% else %}<span class="pagination-link is-disabled">Anterior</span>{% endif %}
+                    {% if page_obj.has_next %}<a class="pagination-link" href="?{{ query_string }}&page={{ page_obj.next_page_number }}">Próxima</a>{% else %}<span class="pagination-link is-disabled">Próxima</span>{% endif %}
+                </div>
+            </footer>
+        {% endif %}
+    </section>
+    {% endwith %}
+{% endblock %}

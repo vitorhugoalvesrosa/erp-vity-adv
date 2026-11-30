@@ -4,24 +4,26 @@
 {% block content %}
     <header class="page-heading">
         <div>
-            <p class="eyebrow">Jurídico · Publicações</p>
+            <p class="eyebrow">Jurídico · Publicação</p>
             <h1>{{ publicacao.titulo }}</h1>
             <p>
-                {{ publicacao.tribunal }} · publicada em {{ publicacao.publicada_em|date:"d/m/Y" }}
-                {% if publicacao.processo %} · <a class="text-link" href="{% url 'processo-ai' pk=publicacao.processo.pk %}">{{ publicacao.processo.numero_cnj }}</a>{% endif %}
+                {% if publicacao.processada %}<span class="badge badge-success">Tratada{% if publicacao.tratada_em %} em {{ publicacao.tratada_em|date:"d/m/Y H:i" }}{% endif %}</span>
+                {% elif publicacao.descartada %}<span class="badge badge-neutral">Descartada{% if publicacao.tratada_em %} em {{ publicacao.tratada_em|date:"d/m/Y H:i" }}{% endif %}</span>
+                {% else %}<span class="badge badge-warning">Não tratada</span>{% endif %}
+                {% if publicacao.urgente or publicacao.urgente_ia %}<span class="badge badge-danger">Urgente</span>{% endif %}
             </p>
         </div>
         <div class="page-heading-actions">
+            <a class="button button-secondary" href="{{ voltar }}">Voltar</a>
             {% if can_change %}
+                <a class="button button-secondary" href="{% url 'record-edit' module='publicacoes' pk=publicacao.pk %}">Editar</a>
                 {% if publicacao.processada or publicacao.descartada %}
-                    <span class="badge {% if publicacao.processada %}badge-success{% else %}badge-neutral{% endif %}">{% if publicacao.processada %}Tratada{% else %}Descartada{% endif %}{% if publicacao.tratada_em %} em {{ publicacao.tratada_em|date:"d/m H:i" }}{% endif %}</span>
-                    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="reabrir"><button class="button button-secondary" type="submit">Reabrir</button></form>
+                    <form method="post">{% csrf_token %}<input type="hidden" name="next" value="{{ voltar }}"><input type="hidden" name="action" value="reabrir"><button class="button button-secondary" type="submit">Reabrir</button></form>
                 {% else %}
-                    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="processar"><button class="button button-secondary" type="submit"><svg class="icon" aria-hidden="true"><use href="#icon-check"></use></svg> Marcar como tratada</button></form>
-                    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="descartar"><button class="button button-secondary" type="submit">Descartar</button></form>
+                    <form method="post">{% csrf_token %}<input type="hidden" name="next" value="{{ voltar }}"><input type="hidden" name="action" value="descartar"><button class="button button-secondary" type="submit">Descartar</button></form>
+                    <form method="post">{% csrf_token %}<input type="hidden" name="next" value="{{ voltar }}"><input type="hidden" name="action" value="concluir"><button class="button" type="submit"><svg class="icon" aria-hidden="true"><use href="#icon-check"></use></svg> Concluir</button></form>
                 {% endif %}
             {% endif %}
-            <a class="button button-secondary" href="{% url 'record-list' module='publicacoes' %}">Voltar</a>
         </div>
     </header>
 
@@ -29,12 +31,67 @@
         <section class="panel">
             <div class="panel-header">
                 <div>
-                    <h2>Texto da publicação</h2>
-                    <p>Monitoramento: {{ publicacao.monitoramento }}{% if publicacao.urgente %} · <span class="badge badge-danger">Urgente</span>{% endif %}</p>
+                    <h2>{{ publicacao.tribunal }}{% if publicacao.orgao %} · {{ publicacao.orgao }}{% endif %}</h2>
                 </div>
             </div>
+            <dl class="pub-info">
+                {% if publicacao.disponibilizada_em %}<dt>Divulgada em</dt><dd class="num">{{ publicacao.disponibilizada_em|date:"d/m/Y" }}</dd>{% endif %}
+                <dt>Publicada em</dt><dd class="num">{{ publicacao.publicada_em|date:"d/m/Y" }}</dd>
+                <dt>Processo</dt>
+                <dd>
+                    {% if publicacao.processo %}<a class="text-link num" href="{% url 'processo-ai' pk=publicacao.processo.pk %}">{{ publicacao.processo.numero_cnj }}</a>
+                    {% elif publicacao.numero_processo %}<span class="num">{{ publicacao.numero_processo }}</span> <span class="badge badge-warning">Não cadastrado</span>
+                    {% else %}—{% endif %}
+                </dd>
+                {% if publicacao.tipo_comunicacao %}<dt>Tipo de comunicação</dt><dd>{{ publicacao.tipo_comunicacao }}</dd>{% endif %}
+                <dt>Termo pesquisado</dt><dd>{{ publicacao.monitoramento|default:"—" }}</dd>
+                {% if publicacao.link %}<dt>Inteiro teor</dt><dd><a class="text-link" href="{{ publicacao.link }}" target="_blank" rel="noopener">Abrir no diário</a></dd>{% endif %}
+            </dl>
             <div class="publication-text">{{ publicacao.conteudo|linebreaks }}</div>
         </section>
+
+        <div class="detail-side">
+        {% if publicacao.processo %}
+            <section class="panel">
+                <div class="panel-header"><div><h2>Processo</h2><p>{{ publicacao.processo.titulo }}</p></div></div>
+                <dl class="pub-info">
+                    <dt>Processo</dt><dd class="num">{{ publicacao.processo.numero_cnj }}</dd>
+                    {% if publicacao.processo.cliente %}<dt>Cliente</dt><dd>{{ publicacao.processo.cliente.nome }}</dd>{% endif %}
+                    <dt>Status</dt><dd>{{ publicacao.processo.get_status_display }}</dd>
+                    {% if publicacao.processo.responsavel %}<dt>Responsável</dt><dd>{{ publicacao.processo.responsavel.get_full_name|default:publicacao.processo.responsavel.username }}</dd>{% endif %}
+                </dl>
+                <a class="text-link" href="{% url 'processo-ai' pk=publicacao.processo.pk %}">Ver ficha do processo</a>
+            </section>
+        {% endif %}
+
+        {% if can_change %}
+            <section class="panel">
+                <div class="panel-header"><div><h2>Tratamentos</h2><p>Crie o prazo ou a tarefa e depois conclua a publicação.</p></div></div>
+                {% if prazos %}
+                    <ul class="mini-list">
+                        {% for prazo in prazos %}
+                            <li><span><strong>{{ prazo.titulo }}</strong><small>{{ prazo.get_status_display }} · {{ prazo.responsavel.get_full_name|default:prazo.responsavel.username }}</small></span><time class="num">{{ prazo.data_vencimento|date:"d/m/Y" }}</time></li>
+                        {% endfor %}
+                    </ul>
+                {% endif %}
+                {% if can_add_prazo %}
+                    {% if publicacao.processo %}
+                        <form class="pub-prazo-form" method="post">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{{ voltar }}">
+                            <input type="hidden" name="action" value="criar_prazo">
+                            <label for="prazo-dias">Adicionar prazo de</label>
+                            <input class="form-control" id="prazo-dias" type="number" name="dias" min="1" max="365" value="{{ prazo_padrao }}">
+                            <span>dias úteis</span>
+                            <button class="button button-secondary" type="submit"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg> Adicionar</button>
+                        </form>
+                        <p class="helptext">Contados do dia seguinte à publicação ({{ publicacao.publicada_em|date:"d/m/Y" }}), pulando sábados e domingos. Feriados e suspensões não entram na conta: confira.</p>
+                    {% else %}
+                        <p class="muted">Vincule a publicação a um processo (Editar) para criar prazos.</p>
+                    {% endif %}
+                {% endif %}
+            </section>
+        {% endif %}
 
         <aside class="panel ai-panel">
             <div class="panel-header">
@@ -94,5 +151,6 @@
                 </div>
             </div>
         </aside>
+        </div>
     </div>
 {% endblock %}

@@ -184,7 +184,7 @@ class PublicacaoViewSet(viewsets.ModelViewSet):
         if processada == "true":
             queryset = queryset.filter(processada=True)
         elif processada == "false":
-            queryset = queryset.filter(processada=False)
+            queryset = queryset.filter(processada=False, descartada=False)
         if processo:
             queryset = queryset.filter(processo_id=processo)
         if tribunal:
@@ -207,8 +207,13 @@ class PublicacaoViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"])
     def processar(self, request, pk=None):
         publicacao = self.get_object()
-        publicacao.processada = True
-        publicacao.save(update_fields=["processada"])
+        publicacao.marcar("concluir")
+        return Response(self.get_serializer(publicacao).data)
+
+    @action(detail=True, methods=["post"])
+    def descartar(self, request, pk=None):
+        publicacao = self.get_object()
+        publicacao.marcar("descartar")
         return Response(self.get_serializer(publicacao).data)
 
 

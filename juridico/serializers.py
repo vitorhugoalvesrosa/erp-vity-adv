@@ -91,14 +91,14 @@ class TarefaSerializer(serializers.ModelSerializer):
     class Meta:
         model = Tarefa
         fields = "__all__"
-        read_only_fields = ("id", "criada_em")
+        read_only_fields = ("id", "criada_em", "proxima_criada")
 
 
 class PublicacaoSerializer(serializers.ModelSerializer):
     class Meta:
         model = Publicacao
         fields = "__all__"
-        read_only_fields = ("id", "capturada_em")
+        read_only_fields = ("id", "capturada_em", "processada", "descartada", "tratada_em")
 
 
 class AudienciaSerializer(serializers.ModelSerializer):
@@ -106,6 +106,14 @@ class AudienciaSerializer(serializers.ModelSerializer):
         model = Audiencia
         fields = "__all__"
         read_only_fields = ("id", "criada_em", "atualizada_em")
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        tipo = attrs.get("tipo", getattr(self.instance, "tipo", Audiencia.Tipo.AUDIENCIA))
+        processo = attrs.get("processo", getattr(self.instance, "processo", None))
+        if tipo == Audiencia.Tipo.AUDIENCIA and not processo:
+            raise serializers.ValidationError({"processo": "Informe o processo da audiência."})
+        return attrs
 
 
 class IntegracaoTribunalSerializer(serializers.ModelSerializer):

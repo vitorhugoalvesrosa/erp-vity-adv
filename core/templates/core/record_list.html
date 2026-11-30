@@ -8,7 +8,10 @@
             <p>{{ page_obj.paginator.count }} registro{{ page_obj.paginator.count|pluralize }}{% if search %} para “{{ search }}”{% endif %}</p>
         </div>
         {% if can_add %}
-            <a class="button" href="{% url 'record-create' module=active_module %}{% if active_module == 'contas' %}?depois=documentos{% endif %}"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg> {{ new_label }} {{ module.singular }}</a>
+            <div class="page-heading-actions">
+            <a class="button" href="{% url 'record-create' module=active_module %}{% if active_module == 'contas' %}?depois=documentos{% endif %}"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg> {% if active_module == "audiencias" %}Nova audiência{% else %}{{ new_label }} {{ module.singular }}{% endif %}</a>
+            {% if active_module == "audiencias" %}<a class="button button-secondary" href="{% url 'record-create' module='audiencias' %}?tipo=atendimento"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg> Novo atendimento</a>{% endif %}
+            </div>
         {% endif %}
     </header>
 
@@ -44,8 +47,6 @@
             <a class="button button-secondary" href="{% url 'cobrancas' %}"><svg class="icon" aria-hidden="true"><use href="#icon-receivable"></use></svg> Cobranças emitidas</a>
             {% if perms.financeiro.change_contareceber %}<a class="button button-secondary" href="{% url 'conciliacao' %}"><svg class="icon" aria-hidden="true"><use href="#icon-download"></use></svg> Baixar pelo extrato (OFX)</a>{% endif %}
         </div>
-    {% elif active_module == "advogados" %}
-        <div class="list-notice-actions"><a class="button button-secondary" href="{% url 'djen-consultas' %}"><svg class="icon" aria-hidden="true"><use href="#icon-search"></use></svg> Processos encontrados no DJEN</a></div>
     {% endif %}
     {% if active_module == "tarefas" %}
         <nav class="segmented" aria-label="Visualização">
@@ -104,7 +105,7 @@
                                             <a class="text-link" href="{% url 'cliente-documentos' pk=row.object.pk %}">Documentos e anexos</a>
                                         {% endif %}
                                         {% if active_module == "advogados" %}
-                                            <a class="text-link" href="{% url 'advogado-detalhe' pk=row.object.pk %}">Processos</a>
+                                            <a class="text-link" href="{% url 'record-list' module='processos' %}?advogado={{ row.object.pk }}">Processos</a>
                                         {% endif %}
                                         {% if active_module == "publicacoes" %}
                                             <a class="text-link" href="{% url 'publicacao-ai' pk=row.object.pk %}"><svg class="icon" aria-hidden="true"><use href="#icon-spark"></use></svg> {% if row.object.analisada_em %}Ver análise{% else %}Analisar{% endif %}</a>

@@ -368,8 +368,9 @@ class AgendaEAudienciasTests(AIBaseTestCase):
             {
                 "processo": self.processo.pk,
                 "titulo": "Instrução",
+                "tipo": "audiencia",
                 "data_hora": "2026-12-10T14:30",
-                "modalidade": "virtual",
+                "modalidade": "videoconferencia",
                 "local": "https://meet.example.com/x",
                 "responsavel": self.manager.pk,
                 "status": "agendada",
