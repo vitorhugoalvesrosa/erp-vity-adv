@@ -1,0 +1,82 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { conteudoParaEnvio, paraWebhook, remetente, statusParaWebhook } from '../conteudo.mjs'
+
+const base = (message, key = {}) => ({
+  key: { remoteJid: '5521999998888@s.whatsapp.net', id: 'ABC123', fromMe: false, ...key },
+  pushName: 'Maria',
+  messageTimestamp: 1764500000,
+  message
+})
+
+test('texto vira mensagem no formato da Cloud API', () => {
+  const r = paraWebhook(base({ conversation: 'Olá, preciso de ajuda' }))
+  const value = r.payload.entry[0].changes[0].value
+  assert.equal(r.telefone, '5521999998888')
+  assert.deepEqual(value.contacts, [{ wa_id: '5521999998888', profile: { name: 'Maria' } }])
+  assert.deepEqual(value.messages[0], {
+    from: '5521999998888', id: 'ABC123', timestamp: '1764500000', type: 'text', text: { body: 'Olá, preciso de ajuda' }
+  })
+})
+
+test('documento dentro de mensagem temporária traz nome, legenda e id para baixar', () => {
+  const r = paraWebhook(base({
+    ephemeralMessage: { message: { documentWithCaptionMessage: { message: { documentMessage: {
+      mimetype: 'application/pdf; charset=binary', fileName: 'rg.pdf', caption: 'Meu RG'
+    } } } } }
+  }))
+  const msg = r.payload.entry[0].changes[0].value.messages[0]
+  assert.equal(r.temMidia, true)
+  assert.deepEqual(msg.document, { mime_type: 'application/pdf', caption: 'Meu RG', filename: 'rg.pdf', id: 'ABC123' })
+})
+
+test('ignora grupos, status, mensagens próprias e confirmações', () => {
+  assert.equal(paraWebhook(base({ conversation: 'oi' }, { remoteJid: '123@g.us' })), null)
+  assert.equal(paraWebhook(base({ conversation: 'oi' }, { remoteJid: 'status@broadcast' })), null)
+  assert.equal(paraWebhook(base({ conversation: 'oi' }, { fromMe: true })), null)
+  assert.equal(paraWebhook(base({ protocolMessage: { type: 0 } })), null)
+})
+
+test('contato com LID usa o telefone real quando o WhatsApp informa', () => {
+  assert.deepEqual(
+    remetente({ remoteJid: '1234567@lid', senderPn: '5521988887777@s.whatsapp.net' }),
+    { telefone: '5521988887777', jid: '5521988887777@s.whatsapp.net' }
+  )
+  assert.deepEqual(remetente({ remoteJid: '1234567@lid' }), { telefone: '1234567', jid: '1234567@lid' })
+})
+
+test('localização, contato e reação', () => {
+  const loc = paraWebhook(base({ locationMessage: { degreesLatitude: -22.9, degreesLongitude: -43.2, name: 'Fórum' } }))
+  assert.equal(loc.payload.entry[0].changes[0].value.messages[0].location.latitude, -22.9)
+  const contato = paraWebhook(base({ contactMessage: { displayName: 'João', vcard: 'BEGIN:VCARD\nTEL;type=CELL:+55 21 99999-0000\nEND:VCARD' } }))
+  assert.deepEqual(contato.payload.entry[0].changes[0].value.messages[0].contacts, [
+    { name: { formatted_name: 'João' }, phones: [{ phone: '+55 21 99999-0000' }] }
+  ])
+  const reacao = paraWebhook(base({ reactionMessage: { text: '👍' } }))
+  assert.equal(reacao.payload.entry[0].changes[0].value.messages[0].reaction.emoji, '👍')
+})
+
+test('status de entrega das mensagens enviadas', () => {
+  assert.deepEqual(statusParaWebhook({ key: { id: 'X', fromMe: true }, update: { status: 4 } }).entry[0].changes[0].value.statuses,
+    [{ id: 'X', status: 'read' }])
+  assert.equal(statusParaWebhook({ key: { id: 'X', fromMe: false }, update: { status: 4 } }), null)
+})
+
+test('conteúdo para enviar: texto e arquivos', () => {
+  assert.deepEqual(conteudoParaEnvio({ texto: 'oi' }), { text: 'oi' })
+  const doc = conteudoParaEnvio({ arquivo: Buffer.from('PDF').toString('base64'), mime: 'application/pdf', nome: 'a.pdf', tipo: 'document', texto: 'Segue' })
+  assert.equal(doc.document.toString(), 'PDF')
+  assert.equal(doc.fileName, 'a.pdf')
+  assert.equal(doc.caption, 'Segue')
+})
+
+test('motivo para ignorar: decifragem, grupo, própria, antiga e normal', async () => {
+  const { motivoParaIgnorar } = await import('../conteudo.mjs')
+  const agora = 1764500000 * 1000
+  assert.equal(motivoParaIgnorar(base({ conversation: 'oi' }), agora), null)
+  assert.equal(motivoParaIgnorar({ key: { remoteJid: '5521@s.whatsapp.net', id: 'X' }, messageStubType: 2, messageStubParameters: ['No session'] }, agora), 'naoDecifrada')
+  assert.equal(motivoParaIgnorar(base({ conversation: 'oi' }, { remoteJid: '1@g.us' }), agora), 'grupoOuStatus')
+  assert.equal(motivoParaIgnorar(base({ conversation: 'oi' }, { fromMe: true }), agora), 'propria')
+  assert.equal(motivoParaIgnorar({ ...base({ conversation: 'oi' }), messageTimestamp: 1764500000 - 5 * 86400 }, agora), 'antiga')
+  assert.equal(motivoParaIgnorar(base({ protocolMessage: { type: 0 } }), agora), 'semConteudo')
+})
