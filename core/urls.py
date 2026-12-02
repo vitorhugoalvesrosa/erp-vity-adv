@@ -17,6 +17,7 @@ from . import (
     publicacoes_views,
     settings_views,
     support_views,
+    usuarios_views,
     views,
 )
 
@@ -27,6 +28,12 @@ urlpatterns = [
         "administracao/identidade-visual/",
         views.visual_identity,
         name="visual-identity",
+    ),
+    path("administracao/usuarios/", usuarios_views.usuarios, name="usuarios"),
+    path(
+        "administracao/usuarios/<int:pk>/redefinir-senha/",
+        usuarios_views.redefinir_senha,
+        name="usuario-redefinir-senha",
     ),
     path("administracao/empresa/", settings_views.company_data, name="company-data"),
     path("administracao/email/", settings_views.email_settings, name="email-settings"),
