@@ -2114,6 +2114,36 @@ a.alert-strip:hover {
     text-underline-offset: 3px;
 }
 
+.auth-links button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--brand-text);
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.regras-senha {
+    margin-bottom: 16px;
+    padding: 10px 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text-2);
+    background: var(--surface-hover);
+    font-size: 12.5px;
+}
+
+.regras-senha ul,
+.auth-form-panel .form-error ul {
+    margin: 4px 0 0;
+    padding-left: 18px;
+}
+
+.auth-form .form-control[aria-invalid="true"] {
+    border-color: var(--danger);
+}
+
 .auth-footer {
     margin-top: 32px;
     color: var(--subtle);
@@ -7178,4 +7208,43 @@ mark.pub-prazo {
 .campo-obrigatorio {
     color: var(--danger);
     font-weight: 600;
+}
+
+/* Usuários: senha provisória recém-gerada */
+.senha-provisoria {
+    display: grid;
+    gap: 10px;
+    margin-bottom: 20px;
+    padding: 18px 20px;
+    border-color: color-mix(in srgb, var(--blue) 45%, var(--border));
+    background: color-mix(in srgb, var(--blue) 6%, var(--surface));
+}
+
+.senha-provisoria h2 {
+    margin: 0;
+    font-size: 16px;
+}
+
+.senha-provisoria p {
+    margin: 0;
+}
+
+.senha-provisoria .copy-row {
+    max-width: 420px;
+}
+
+.senha-provisoria .form-control {
+    font-size: 18px;
+    letter-spacing: 0.08em;
+}
+
+.data-table tr.is-highlighted td {
+    background: color-mix(in srgb, var(--blue) 6%, transparent);
+}
+
+.usuario-acoes {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
 }
