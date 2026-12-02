@@ -37,6 +37,7 @@
         <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
         <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
         <symbol id="icon-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.9 1.4-1.8-.3-1 .4-2.2 1.6-2.2H17a4 4 0 0 0 4-4c0-5.5-4-10-9-10Z"/><circle cx="7.5" cy="11.5" r="1"/><circle cx="10.5" cy="7.5" r="1"/><circle cx="15.5" cy="8.5" r="1"/></symbol>
+        <symbol id="icon-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 8.7-8.7M16 7l2.5 2.5M18.5 4.5 21 7"/></symbol>
         <symbol id="icon-shield" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></symbol>
         <symbol id="icon-building" viewBox="0 0 24 24"><path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M16 9h2a2 2 0 0 1 2 2v10M3 21h18M8 7h4M8 11h4M8 15h4"/></symbol>
         <symbol id="icon-vity" viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3Z"/><path d="M12 7.5l1.1 2.9 2.9 1.1-2.9 1.1L12 15.5l-1.1-2.9L8 11.5l2.9-1.1L12 7.5Z"/></symbol>
@@ -335,6 +336,9 @@
                         <svg class="icon theme-icon-light" aria-hidden="true"><use href="#icon-moon"></use></svg>
                         <svg class="icon theme-icon-dark" aria-hidden="true"><use href="#icon-sun"></use></svg>
                     </button>
+                    <a class="icon-button" href="{% url 'trocar-senha' %}" aria-label="Trocar senha" title="Trocar senha">
+                        <svg class="icon" aria-hidden="true"><use href="#icon-key"></use></svg>
+                    </a>
                     <form method="post" action="{% url 'logout' %}">
                         {% csrf_token %}
                         <button class="logout-button" type="submit" aria-label="Sair da conta">

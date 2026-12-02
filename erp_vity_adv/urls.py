@@ -5,6 +5,7 @@ from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from core.admin_site import erp_admin_site
 from core.forms import ERPAuthenticationForm
+from core.troca_senha import trocar_senha
 from core.views import ERPPasswordResetConfirmView, ERPPasswordResetView
 
 urlpatterns = [
@@ -17,6 +18,7 @@ urlpatterns = [
         name="login",
     ),
     path("logout/", LogoutView.as_view(), name="logout"),
+    path("trocar-senha/", trocar_senha, name="trocar-senha"),
     path(
         "admin/password_reset/",
         ERPPasswordResetView.as_view(),

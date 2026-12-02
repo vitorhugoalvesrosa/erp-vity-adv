@@ -1,0 +1,29 @@
+{% extends "admin/base_site.html" %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+    <a href="{% url 'admin:index' %}">Início</a>
+    &rsaquo; <a href="{% url 'admin:auth_user_changelist' %}">Usuários</a>
+    &rsaquo; Senhas provisórias
+</div>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+    <p>As senhas abaixo aparecem só agora. Repasse cada uma ao usuário por um canal seguro.
+       No próximo acesso, o sistema vai pedir que ele escolha uma senha nova.</p>
+    <table>
+        <thead><tr><th>Usuário</th><th>Nome</th><th>Senha provisória</th></tr></thead>
+        <tbody>
+        {% for user, senha in redefinidos %}
+            <tr>
+                <td>{{ user.get_username }}</td>
+                <td>{{ user.get_full_name|default:"—" }}</td>
+                <td><code>{{ senha }}</code></td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    <p><a class="button" href="{% url 'admin:auth_user_changelist' %}">Voltar para usuários</a></p>
+</div>
+{% endblock %}

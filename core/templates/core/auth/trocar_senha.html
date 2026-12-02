@@ -1,0 +1,51 @@
+{% extends "core/auth_base.html" %}
+
+{% block title %}Trocar senha | ERP Vity ADV{% endblock %}
+
+{% block auth_content %}
+    {% if obrigatoria %}
+        <p class="eyebrow">Primeiro acesso</p>
+        <h2>Escolha sua senha</h2>
+        <p>Você entrou com uma senha provisória definida pelo administrador. Para continuar, crie uma senha só sua.</p>
+    {% else %}
+        <p class="eyebrow">Sua conta</p>
+        <h2>Trocar senha</h2>
+        <p>Informe a senha atual e escolha a nova.</p>
+    {% endif %}
+
+    {% if form.errors %}
+        <div class="form-error" role="alert" data-erros-troca>
+            <strong>A senha não foi trocada.</strong> Corrija e tente de novo (os campos foram limpos por segurança):
+            <ul class="errorlist">
+                {% for erro in form.non_field_errors %}<li>{{ erro }}</li>{% endfor %}
+                {% for field in form %}{% for erro in field.errors %}<li>{{ erro }}</li>{% endfor %}{% endfor %}
+            </ul>
+        </div>
+    {% endif %}
+
+    <div class="regras-senha">
+        <strong>A nova senha precisa:</strong>
+        <ul>
+            <li>ter pelo menos 8 caracteres, com letras e números;</li>
+            <li>ser diferente da senha provisória;</li>
+            <li>não lembrar seu usuário, nome ou e-mail (ex.: <em>{{ request.user.username|truncatechars:24 }}</em>);</li>
+            <li>não ser uma senha comum, como “12345678” ou “senha123”.</li>
+        </ul>
+    </div>
+
+    <form class="auth-form" method="post">
+        {% csrf_token %}
+        {% for field in form %}
+            <div class="form-field">
+                {{ field.label_tag }}
+                {{ field }}
+                {{ field.errors }}
+            </div>
+        {% endfor %}
+        <button class="button" type="submit">Salvar nova senha</button>
+    </form>
+    <form class="auth-links" method="post" action="{% url 'logout' %}">
+        {% csrf_token %}
+        {% if obrigatoria %}<button type="submit">Sair</button>{% else %}<a href="{% url 'home' %}">Voltar</a>{% endif %}
+    </form>
+{% endblock %}

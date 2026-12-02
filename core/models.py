@@ -344,3 +344,33 @@ class IntegracaoAPI(models.Model):
 def integracao(servico):
     """Configuração ativa de um serviço, ou None."""
     return IntegracaoAPI.objects.filter(servico=servico, ativa=True).first()
+
+
+class TrocaSenhaObrigatoria(models.Model):
+    """Marca o usuário que precisa trocar a senha no próximo acesso.
+
+    Criada quando o administrador cadastra o usuário ou redefine a senha dele;
+    apagada quando o próprio usuário escolhe a nova senha.
+    """
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="troca_senha_obrigatoria",
+    )
+    criada_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Troca de senha obrigatória"
+        verbose_name_plural = "Trocas de senha obrigatórias"
+
+    def __str__(self):
+        return self.user.get_username()
+
+
+def exigir_troca_de_senha(user):
+    TrocaSenhaObrigatoria.objects.get_or_create(user=user)
+
+
+def precisa_trocar_senha(user):
+    return TrocaSenhaObrigatoria.objects.filter(user=user).exists()

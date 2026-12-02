@@ -43,9 +43,10 @@
         <article class="panel admin-card">
             <span class="admin-card-icon tone-violet"><svg class="icon" aria-hidden="true"><use href="#icon-shield"></use></svg></span>
             <h2>Acessos e permissões</h2>
-            <p>Gerencie contas de usuário, grupos e as permissões de cada perfil.</p>
+            <p>Veja os usuários, redefina a senha de quem esqueceu e ajuste grupos e permissões de cada perfil.</p>
             <div class="admin-card-links">
-                <a class="text-link" href="{% url 'admin:auth_user_changelist' %}">Usuários</a>
+                <a class="text-link" href="{% url 'usuarios' %}">Usuários e senhas</a>
+                <a class="text-link" href="{% url 'admin:auth_user_changelist' %}">Usuários (admin completo)</a>
                 <a class="text-link" href="{% url 'admin:auth_group_changelist' %}">Grupos e permissões</a>
             </div>
         </article>
