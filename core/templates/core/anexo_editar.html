@@ -1,0 +1,35 @@
+{% extends "core/base.html" %}
+
+{% block content %}
+    <header class="page-heading">
+        <div>
+            <p class="eyebrow">Clientes · Documentos</p>
+            <h1>{{ anexo.descricao|default:anexo.nome_arquivo }}</h1>
+            <p>{{ anexo.conta.nome }} · {{ anexo.nome_arquivo }} · {{ anexo.tamanho|filesizeformat }}</p>
+        </div>
+        <div class="page-heading-actions">
+            <a class="button button-secondary" href="{% url 'cliente-anexo-baixar' pk=anexo.conta.pk anexo_pk=anexo.pk %}?ver=1" target="_blank" rel="noopener">Abrir arquivo</a>
+        </div>
+    </header>
+
+    <section class="panel record-form-panel">
+        <form method="post" novalidate>
+            {% csrf_token %}
+            <input type="hidden" name="voltar" value="{{ voltar }}">
+            <div class="form-grid">
+                {% for field in form %}
+                    <div class="form-field {% if field.name == 'descricao' %}is-wide{% endif %}">
+                        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                        {{ field }}
+                        {{ field.errors }}
+                        {% if field.help_text %}<span class="helptext">{{ field.help_text }}</span>{% endif %}
+                    </div>
+                {% endfor %}
+            </div>
+            <div class="form-actions">
+                <a class="button button-secondary" href="{% if voltar %}{{ voltar }}{% else %}{% url 'cliente-documentos' pk=anexo.conta.pk %}#anexos{% endif %}">Cancelar</a>
+                <button class="button" type="submit">Salvar</button>
+            </div>
+        </form>
+    </section>
+{% endblock %}

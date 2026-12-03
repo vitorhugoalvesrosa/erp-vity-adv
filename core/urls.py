@@ -124,6 +124,8 @@ urlpatterns = [
     path("app/contas/<int:pk>/anexos/", anexos_views.anexo_enviar, name="cliente-anexo-enviar"),
     path("app/contas/<int:pk>/anexos/<int:anexo_pk>/", anexos_views.anexo_baixar, name="cliente-anexo-baixar"),
     path("app/contas/<int:pk>/anexos/<int:anexo_pk>/excluir/", anexos_views.anexo_excluir, name="cliente-anexo-excluir"),
+    path("app/contas/<int:pk>/anexos/<int:anexo_pk>/editar/", anexos_views.anexo_editar, name="cliente-anexo-editar"),
+    path("app/documentos/", documentos_views.documentos_central, name="documentos-central"),
     path("app/contas/<int:pk>/documentos/lote/", documentos_views.cliente_documentos_lote, name="cliente-documentos-lote"),
     path(
         "app/contas/<int:pk>/documentos/<int:modelo_pk>.<str:formato>",

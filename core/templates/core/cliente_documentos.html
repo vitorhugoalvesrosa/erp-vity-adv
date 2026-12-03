@@ -90,36 +90,88 @@
         <section class="panel anexos-panel" id="anexos">
             <div class="panel-header">
                 <div>
-                    <h2>Anexos</h2>
-                    <p>Documentos do cliente (RG, CPF, comprovante de residência, contrato assinado…). Até 10 MB por arquivo.</p>
+                    <h2>Anexos e documentos</h2>
+                    <p>RG, CPF, comprovante de residência, procuração, contrato assinado, provas… Até 10 MB por arquivo.</p>
                 </div>
+                <a class="text-link" href="{% url 'documentos-central' %}?q={{ conta.documento|urlencode }}">Ver na central de documentos</a>
             </div>
+
+            {% if checklist %}
+                <div class="doc-checklist" aria-label="Documentos essenciais">
+                    <strong class="doc-checklist-title">Essenciais para {{ conta.get_tipo_pessoa_display|lower|default:"o cliente" }}</strong>
+                    <ul>
+                        {% for item in checklist %}
+                            <li class="doc-checklist-item is-{{ item.situacao }}">
+                                <span class="doc-checklist-mark" aria-hidden="true">{% if item.situacao == "ok" %}✓{% elif item.situacao == "pendente" %}○{% else %}!{% endif %}</span>
+                                <span>
+                                    {{ item.rotulo }}
+                                    <small>
+                                        {% if item.situacao == "pendente" %}Pendente
+                                        {% elif item.situacao == "vencido" %}Vencido em {{ item.anexo.validade|date:"d/m/Y" }}
+                                        {% elif item.situacao == "a_vencer" %}Vence em {{ item.anexo.validade|date:"d/m/Y" }}
+                                        {% else %}Recebido{% endif %}
+                                    </small>
+                                </span>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            {% endif %}
+
             {% if can_add_anexo %}
-                <form class="anexo-form" method="post" enctype="multipart/form-data" action="{% url 'cliente-anexo-enviar' pk=conta.pk %}">
+                <form class="anexo-form anexo-form-completo" method="post" enctype="multipart/form-data" action="{% url 'cliente-anexo-enviar' pk=conta.pk %}">
                     {% csrf_token %}
-                    <input class="form-control" type="file" name="arquivos" multiple required aria-label="Arquivos">
-                    <input class="form-control" type="text" name="descricao" maxlength="255" placeholder="Descrição (opcional), ex.: RG e CPF" aria-label="Descrição">
-                    <button class="button" type="submit"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg> Anexar</button>
+                    <div class="form-field is-wide">
+                        <label for="anexo-arquivos">Arquivos</label>
+                        <input class="form-control" type="file" id="anexo-arquivos" name="arquivos" multiple required>
+                    </div>
+                    {% for field in form_anexo %}
+                        <div class="form-field">
+                            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                            {{ field }}
+                        </div>
+                    {% endfor %}
+                    <div class="form-field anexo-form-acao">
+                        <button class="button" type="submit"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg> Anexar</button>
+                    </div>
                 </form>
             {% endif %}
+
+            {% if categorias_presentes|length > 1 or categoria_filtro %}
+                <nav class="doc-filtros" aria-label="Filtrar por tipo">
+                    <a class="chip {% if not categoria_filtro %}is-active{% endif %}" href="?#anexos">Todos</a>
+                    {% for valor, rotulo, total in categorias_presentes %}
+                        <a class="chip {% if categoria_filtro == valor %}is-active{% endif %}" href="?categoria={{ valor }}#anexos">{{ rotulo }} <span class="num">{{ total }}</span></a>
+                    {% endfor %}
+                </nav>
+            {% endif %}
+
             <ul class="doc-list">
                 {% for anexo in anexos %}
                     <li class="doc-item">
                         <span class="doc-info">
                             <strong>{{ anexo.descricao|default:anexo.nome_arquivo }}</strong>
+                            <span class="doc-tags">
+                                <span class="badge badge-neutral">{{ anexo.get_categoria_display }}</span>
+                                {% if anexo.situacao_validade == "vencido" %}<span class="badge badge-danger">Vencido em {{ anexo.validade|date:"d/m/Y" }}</span>
+                                {% elif anexo.situacao_validade == "a_vencer" %}<span class="badge badge-warning">Vence em {{ anexo.validade|date:"d/m/Y" }}</span>
+                                {% elif anexo.validade %}<span class="badge badge-success">Válido até {{ anexo.validade|date:"d/m/Y" }}</span>{% endif %}
+                                {% if anexo.processo %}<a class="badge badge-info" href="{% url 'processo-ai' pk=anexo.processo.pk %}">{{ anexo.processo.numero_cnj }}</a>{% endif %}
+                            </span>
                             <small class="muted">{% if anexo.descricao %}{{ anexo.nome_arquivo }} · {% endif %}{{ anexo.tamanho|filesizeformat }} · {{ anexo.enviado_em|date:"d/m/Y H:i" }}{% if anexo.enviado_por %} por {{ anexo.enviado_por.get_full_name|default:anexo.enviado_por.username }}{% endif %}</small>
                         </span>
                         <div class="doc-actions">
                             <a class="button button-secondary" href="{% url 'cliente-anexo-baixar' pk=conta.pk anexo_pk=anexo.pk %}?ver=1" target="_blank" rel="noopener">Abrir</a>
                             <a class="button button-secondary" href="{% url 'cliente-anexo-baixar' pk=conta.pk anexo_pk=anexo.pk %}">Baixar</a>
                             {% if anexo.content_type == "application/pdf" and perms.juridico.add_documentoassinatura %}<a class="button button-secondary" href="{% url 'assinatura-nova' %}?anexo={{ anexo.pk }}">Assinar</a>{% endif %}
+                            {% if can_change_anexo %}<a class="link-button" href="{% url 'cliente-anexo-editar' pk=conta.pk anexo_pk=anexo.pk %}">Editar</a>{% endif %}
                             {% if can_delete_anexo %}
                                 <form method="post" action="{% url 'cliente-anexo-excluir' pk=conta.pk anexo_pk=anexo.pk %}" onsubmit="return confirm('Excluir este anexo?');">{% csrf_token %}<button class="link-button text-danger" type="submit">Excluir</button></form>
                             {% endif %}
                         </div>
                     </li>
                 {% empty %}
-                    <li class="muted doc-item">Nenhum anexo ainda.</li>
+                    <li class="muted doc-item">{% if categoria_filtro %}Nenhum documento deste tipo.{% else %}Nenhum anexo ainda.{% endif %}</li>
                 {% endfor %}
             </ul>
         </section>

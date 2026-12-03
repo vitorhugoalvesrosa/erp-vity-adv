@@ -4,19 +4,25 @@ import zipfile
 from pathlib import Path
 from io import BytesIO
 
+from datetime import timedelta
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
+from django.db.models import Q
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.text import slugify
 from pypdf import PdfWriter
 
-from crm.models import Conta
+from crm.documentos import checklist
+from crm.models import AnexoCliente, Conta
 from juridico.documentos import campos_faltando, formatar_documento, gerar_docx, gerar_pdf, nome_arquivo
 from juridico.models import ModeloDocumento
 
+from .anexos_views import AnexoDadosForm
 from .models import CompanyProfile
 
 TIPOS = {
@@ -44,6 +50,16 @@ def cliente_documentos(request, pk):
     modelos = list(_modelos_para(conta))
     for modelo in modelos:
         modelo.faltando = campos_faltando(modelo, conta)
+    anexos = categorias_presentes = None
+    categoria = request.GET.get("categoria", "")
+    if request.user.has_perm("crm.view_anexocliente"):
+        todos = list(conta.anexos.defer("conteudo").select_related("enviado_por", "processo"))
+        categorias_presentes = [
+            (valor, rotulo, sum(1 for a in todos if a.categoria == valor))
+            for valor, rotulo in AnexoCliente.Categoria.choices
+            if any(a.categoria == valor for a in todos)
+        ]
+        anexos = [a for a in todos if a.categoria == categoria] if categoria else todos
     return render(
         request,
         "core/cliente_documentos.html",
@@ -56,9 +72,13 @@ def cliente_documentos(request, pk):
             "tipo_definido": conta.tipo_pessoa in (Conta.TipoPessoa.PF, Conta.TipoPessoa.PJ),
             "can_edit": request.user.has_perm("crm.change_conta"),
             "can_edit_modelos": request.user.has_perm("juridico.change_modelodocumento"),
-            "anexos": conta.anexos.defer("conteudo").select_related("enviado_por")
-            if request.user.has_perm("crm.view_anexocliente") else None,
+            "anexos": anexos,
+            "checklist": checklist(conta, anexos) if anexos is not None else None,
+            "categoria_filtro": categoria,
+            "categorias_presentes": categorias_presentes,
+            "form_anexo": AnexoDadosForm(conta=conta, envio=True, auto_id="anexo-%s"),
             "can_add_anexo": request.user.has_perm("crm.add_anexocliente"),
+            "can_change_anexo": request.user.has_perm("crm.change_anexocliente"),
             "can_delete_anexo": request.user.has_perm("crm.delete_anexocliente"),
         },
     )
@@ -132,3 +152,71 @@ def cliente_documentos_lote(request, pk):
     response = HttpResponse(buffer.getvalue(), content_type="application/zip")
     response["Content-Disposition"] = f'attachment; filename="{base}.zip"'
     return response
+
+
+SITUACOES = {
+    "vencidos": "Vencidos",
+    "a_vencer": "Vencem em 30 dias",
+    "sem_tipo": "Sem tipo definido",
+}
+
+
+@login_required
+def documentos_central(request):
+    """Todos os documentos anexados dos clientes, com busca e filtros."""
+    _require(request, "crm.view_anexocliente")
+    hoje = timezone.localdate()
+    base = AnexoCliente.objects.defer("conteudo").select_related("conta", "processo", "enviado_por")
+    filtros = filtrar_documentos(request.GET, base, hoje)
+    page_obj = Paginator(filtros["queryset"], 30).get_page(request.GET.get("page"))
+    consulta = request.GET.copy()
+    consulta.pop("page", None)
+    return render(
+        request,
+        "core/documentos_central.html",
+        {
+            "page_title": "Documentos dos clientes",
+            "active_module": "documentos",
+            "page_obj": page_obj,
+            "busca": filtros["busca"],
+            "categoria": filtros["categoria"],
+            "situacao": filtros["situacao"],
+            "categorias": AnexoCliente.Categoria.choices,
+            "situacoes": SITUACOES,
+            "consulta": consulta.urlencode(),
+            "kpis": {
+                "total": base.count(),
+                "vencidos": base.filter(validade__lt=hoje).count(),
+                "a_vencer": base.filter(validade__gte=hoje, validade__lte=hoje + timedelta(days=30)).count(),
+                "sem_tipo": base.filter(categoria=AnexoCliente.Categoria.OUTRO).count(),
+            },
+            "can_change_anexo": request.user.has_perm("crm.change_anexocliente"),
+        },
+    )
+
+
+def filtrar_documentos(params, queryset, hoje):
+    busca = (params.get("q") or "").strip()
+    categoria = params.get("categoria", "")
+    situacao = params.get("situacao", "")
+    if busca:
+        queryset = queryset.filter(
+            Q(conta__nome__icontains=busca)
+            | Q(conta__documento__icontains=busca)
+            | Q(nome_arquivo__icontains=busca)
+            | Q(descricao__icontains=busca)
+            | Q(processo__numero_cnj__icontains=busca)
+        )
+    if categoria in AnexoCliente.Categoria.values:
+        queryset = queryset.filter(categoria=categoria)
+    else:
+        categoria = ""
+    if situacao == "vencidos":
+        queryset = queryset.filter(validade__lt=hoje).order_by("validade")
+    elif situacao == "a_vencer":
+        queryset = queryset.filter(validade__gte=hoje, validade__lte=hoje + timedelta(days=30)).order_by("validade")
+    elif situacao == "sem_tipo":
+        queryset = queryset.filter(categoria=AnexoCliente.Categoria.OUTRO)
+    else:
+        situacao = ""
+    return {"queryset": queryset, "busca": busca, "categoria": categoria, "situacao": situacao}

@@ -83,9 +83,36 @@ ANEXO_TAMANHO_MAXIMO = 10 * 1024 * 1024  # 10 MB por arquivo
 class AnexoCliente(models.Model):
     """Arquivo do cliente (RG, comprovante, contrato assinado…). Guardado no banco: o disco do Render é apagado a cada deploy."""
 
+    class Categoria(models.TextChoices):
+        IDENTIDADE = "identidade", "Documento de identidade (RG/CNH)"
+        CPF_CNPJ = "cpf_cnpj", "CPF / cartão CNPJ"
+        RESIDENCIA = "residencia", "Comprovante de residência"
+        PROCURACAO = "procuracao", "Procuração"
+        CONTRATO_HONORARIOS = "contrato_honorarios", "Contrato de honorários"
+        DECLARACAO = "declaracao", "Declaração"
+        ATOS_SOCIETARIOS = "atos_societarios", "Contrato social / atos societários"
+        RENDA = "renda", "Comprovante de renda"
+        PROVA = "prova", "Prova / documento do caso"
+        PROCESSUAL = "processual", "Peça ou decisão do processo"
+        OUTRO = "outro", "Outro"
+
+    # O que o escritório costuma precisar de cada tipo de cliente.
+    ESSENCIAIS = {
+        "pf": (Categoria.IDENTIDADE, Categoria.CPF_CNPJ, Categoria.RESIDENCIA, Categoria.PROCURACAO, Categoria.CONTRATO_HONORARIOS),
+        "pj": (Categoria.ATOS_SOCIETARIOS, Categoria.CPF_CNPJ, Categoria.PROCURACAO, Categoria.CONTRATO_HONORARIOS),
+    }
+
     conta = models.ForeignKey(Conta, on_delete=models.CASCADE, related_name="anexos", verbose_name="Cliente")
     nome_arquivo = models.CharField("Arquivo", max_length=255)
     descricao = models.CharField("Descrição", max_length=255, blank=True, help_text="Ex.: RG, comprovante de residência.")
+    categoria = models.CharField("Tipo de documento", max_length=30, choices=Categoria.choices, default=Categoria.OUTRO, db_index=True)
+    processo = models.ForeignKey(
+        "juridico.Processo", on_delete=models.SET_NULL, null=True, blank=True, related_name="documentos_cliente",
+        verbose_name="Processo", help_text="Opcional: o processo a que o documento se refere.",
+    )
+    validade = models.DateField(
+        "Válido até", null=True, blank=True, help_text="Para documentos que vencem (procuração, certidões, CNH…).",
+    )
     content_type = models.CharField(max_length=100, default="application/octet-stream")
     tamanho = models.PositiveIntegerField(default=0)
     conteudo = models.BinaryField(editable=False)
@@ -101,6 +128,22 @@ class AnexoCliente(models.Model):
 
     def __str__(self):
         return self.descricao or self.nome_arquivo
+
+    @property
+    def dias_para_vencer(self):
+        if not self.validade:
+            return None
+        return (self.validade - timezone.localdate()).days
+
+    @property
+    def situacao_validade(self):
+        """"vencido", "a_vencer" (até 30 dias), "valido" ou "" quando não vence."""
+        dias = self.dias_para_vencer
+        if dias is None:
+            return ""
+        if dias < 0:
+            return "vencido"
+        return "a_vencer" if dias <= 30 else "valido"
 
 
 class Proposta(models.Model):

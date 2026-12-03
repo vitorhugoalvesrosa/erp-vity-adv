@@ -6310,3 +6310,141 @@ body:has(.wa-composer, .wa-window-closed) .vity-window {
     max-height: 60vh;
     font-size: 14px;
 }
+
+/* ---------- Gestão de documentos dos clientes ---------- */
+
+.anexo-form.anexo-form-completo {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+    align-items: end;
+    gap: 12px;
+    margin: 0;
+    padding: 0 16px 16px;
+}
+
+.anexo-form-completo .form-field.is-wide {
+    grid-column: 1 / -1;
+}
+
+.anexo-form-acao {
+    justify-self: start;
+}
+
+.doc-checklist {
+    margin: 0 16px 16px;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface-2);
+}
+
+.doc-checklist-title {
+    display: block;
+    margin-bottom: 8px;
+    font-size: 13px;
+}
+
+.doc-checklist ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+    gap: 8px 16px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.doc-checklist-item {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    font-size: 13px;
+}
+
+.doc-checklist-item small {
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.doc-checklist-mark {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 999px;
+    color: var(--muted);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.doc-checklist-item.is-ok .doc-checklist-mark {
+    color: var(--success);
+    border-color: currentColor;
+    background: var(--success-soft);
+}
+
+.doc-checklist-item.is-vencido .doc-checklist-mark,
+.doc-checklist-item.is-vencido small {
+    color: var(--danger);
+}
+
+.doc-checklist-item.is-vencido .doc-checklist-mark {
+    border-color: currentColor;
+    background: var(--danger-soft);
+}
+
+.doc-checklist-item.is-a_vencer .doc-checklist-mark,
+.doc-checklist-item.is-a_vencer small {
+    color: var(--warning);
+}
+
+.doc-filtros {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 0 16px 12px;
+}
+
+.doc-filtros .chip,
+.filter-chips .chip {
+    padding: 4px 10px;
+    font-size: 12px;
+}
+
+.doc-filtros .chip.is-active,
+.filter-chips .chip.is-active {
+    border-color: var(--brand);
+    color: var(--brand-text);
+    background: var(--brand-soft);
+    font-weight: 600;
+}
+
+.doc-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 2px 0;
+}
+
+.doc-actions {
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 16px;
+}
+
+.filter-bar .form-control {
+    flex: 1 1 260px;
+}
+
+.filter-bar .form-select {
+    flex: 0 1 240px;
+}

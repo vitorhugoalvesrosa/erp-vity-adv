@@ -97,6 +97,11 @@
                             <svg class="nav-icon" aria-hidden="true"><use href="#icon-clients"></use></svg> Clientes
                         </a>
                     {% endif %}
+                    {% if perms.crm.view_anexocliente %}
+                        <a class="nav-link {% if active_module == 'documentos' %}is-active{% endif %}" href="{% url 'documentos-central' %}">
+                            <svg class="nav-icon" aria-hidden="true"><use href="#icon-budget"></use></svg> Documentos
+                        </a>
+                    {% endif %}
                     {% if perms.juridico.view_processo %}
                         <a class="nav-link {% if active_module == 'processos' %}is-active{% endif %}" href="{% url 'record-list' module='processos' %}">
                             <svg class="nav-icon" aria-hidden="true"><use href="#icon-process"></use></svg> Processos

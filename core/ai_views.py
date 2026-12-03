@@ -223,6 +223,11 @@ def processo_ai(request, pk):
             "atendimentos": processo.atendimentos.all()[:5],
             "movimentacoes": processo.movimentacoes.all()[:8],
             "prazos_abertos": processo.prazos.filter(status="aberto").order_by("data_vencimento")[:6],
+            "documentos": (
+                processo.documentos_cliente.defer("conteudo").order_by("-enviado_em")[:8]
+                if request.user.has_perm("crm.view_anexocliente")
+                else None
+            ),
             "audiencias": processo.audiencias.filter(data_hora__date__gte=hoje).order_by("data_hora")[:4],
             "can_summarize": request.user.has_perm("juridico.change_processo")
             and feature_enabled(AIUsageLog.Feature.CASE_SUMMARY),
