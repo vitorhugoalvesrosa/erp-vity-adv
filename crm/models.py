@@ -77,6 +77,15 @@ class Conta(models.Model):
         return self.nome
 
 
+def contas_com_documento(digitos):
+    """Clientes cujo CPF/CNPJ tem esses dígitos, com ou sem pontuação no cadastro."""
+    so_digitos = models.Func(
+        models.F("documento"), models.Value(r"\D"), models.Value(""), models.Value("g"),
+        function="regexp_replace", output_field=models.CharField(),
+    )
+    return Conta.objects.annotate(documento_digitos=so_digitos).filter(documento_digitos=digitos)
+
+
 ANEXO_TAMANHO_MAXIMO = 10 * 1024 * 1024  # 10 MB por arquivo
 
 
