@@ -33,6 +33,7 @@ urlpatterns = [
         name="visual-identity",
     ),
     path("administracao/usuarios/", usuarios_views.usuarios, name="usuarios"),
+    path("administracao/usuarios/relatorio.<str:formato>", usuarios_views.usuarios_relatorio, name="usuarios-relatorio"),
     path(
         "administracao/usuarios/<int:pk>/redefinir-senha/",
         usuarios_views.redefinir_senha,
@@ -141,6 +142,11 @@ urlpatterns = [
     path("app/djen/encontrados/<int:pk>/consulta/", advogados_views.encontrado_consulta, name="encontrado-consulta"),
     path("app/contas/importar/", importacao_views.clientes_importar, name="clientes-importar"),
     path("app/contas/importar/modelo.xlsx", importacao_views.clientes_modelo, name="clientes-modelo"),
+    path(
+        "app/contas/importar/relatorio.<str:formato>",
+        importacao_views.clientes_importar_relatorio,
+        name="clientes-importar-relatorio",
+    ),
     path("app/contas/<int:pk>/documentos/", documentos_views.cliente_documentos, name="cliente-documentos"),
     path("app/contas/<int:pk>/anexos/", anexos_views.anexo_enviar, name="cliente-anexo-enviar"),
     path("app/contas/<int:pk>/anexos/<int:anexo_pk>/", anexos_views.anexo_baixar, name="cliente-anexo-baixar"),
