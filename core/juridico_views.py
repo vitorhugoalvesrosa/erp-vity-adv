@@ -22,6 +22,7 @@ from juridico.models import Atendimento, ColunaKanban, PecaJuridica, Processo, T
 from .ai import AIError, feature_enabled
 from .forms import PecaConteudoForm, PecaJuridicaForm
 from .models import AIUsageLog
+from .relatorios import Relatorio, limite_de_linhas, resposta_relatorio
 
 KANBAN_STATUS = {Tarefa.Status.PENDENTE, Tarefa.Status.EM_ANDAMENTO, Tarefa.Status.CONCLUIDA}
 
@@ -52,14 +53,7 @@ def _require(request, permission):
 @login_required
 def pecas(request):
     _require(request, "juridico.view_pecajuridica")
-    queryset = PecaJuridica.objects.select_related("processo", "criado_por")
-    busca = request.GET.get("q", "").strip()
-    if busca:
-        queryset = queryset.filter(
-            Q(titulo__icontains=busca)
-            | Q(processo__numero_cnj__icontains=busca)
-            | Q(processo__titulo__icontains=busca)
-        )
+    queryset, busca = _filtrar_pecas(request)
     page_obj = Paginator(queryset, 20).get_page(request.GET.get("page"))
     return render(
         request,
@@ -71,6 +65,7 @@ def pecas(request):
             "search": busca,
             "tipos": PecaJuridica.Tipo.choices,
             "ai_enabled": feature_enabled(AIUsageLog.Feature.DRAFT),
+            "consulta": _consulta(request),
         },
     )
 
@@ -297,3 +292,44 @@ def atendimento_converter(request, pk):
         }
     )
     return redirect(f"{reverse('record-create', args=['processos'])}?{params}")
+
+
+def _consulta(request):
+    params = request.GET.copy()
+    params.pop("page", None)
+    return params.urlencode()
+
+
+def _filtrar_pecas(request):
+    queryset = PecaJuridica.objects.select_related("processo", "criado_por")
+    busca = request.GET.get("q", "").strip()
+    if busca:
+        queryset = queryset.filter(
+            Q(titulo__icontains=busca)
+            | Q(processo__numero_cnj__icontains=busca)
+            | Q(processo__titulo__icontains=busca)
+        )
+    return queryset, busca
+
+
+@login_required
+def pecas_relatorio(request, formato):
+    _require(request, "juridico.view_pecajuridica")
+    queryset, busca = _filtrar_pecas(request)
+    total = queryset.count()
+    linhas = [
+        [
+            peca.titulo, peca.get_tipo_display(), peca.processo.numero_cnj if peca.processo_id else "",
+            "Sim" if peca.gerada_por_ia else "Não",
+            (peca.criado_por.get_full_name() or peca.criado_por.get_username()) if peca.criado_por_id else "",
+            peca.criada_em, peca.atualizada_em,
+        ]
+        for peca in queryset.defer("conteudo", "instrucoes")[: limite_de_linhas(formato)]
+    ]
+    relatorio = Relatorio(
+        titulo="Peças jurídicas",
+        colunas=[("Título", "text"), ("Tipo", "text"), ("Processo", "text"), ("Gerada por IA", "text"),
+                 ("Criada por", "text"), ("Criada em", "datetime"), ("Atualizada em", "datetime")],
+        linhas=linhas, filtros=[f"Busca: {busca}"] if busca else [], usuario=request.user, total_registros=total,
+    )
+    return resposta_relatorio(relatorio, formato)

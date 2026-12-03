@@ -1,0 +1,6 @@
+{% comment %}Botões de relatório. Parâmetros: url_xlsx, url_pdf e consulta (a query string com os filtros da tela).{% endcomment %}
+<div class="report-actions" role="group" aria-label="Relatório">
+    <span class="report-label"><svg class="icon" aria-hidden="true"><use href="#icon-download"></use></svg> Relatório</span>
+    <a class="button button-secondary button-small" href="{{ url_xlsx }}{% if consulta %}?{{ consulta }}{% endif %}" title="Baixar em Excel com os filtros aplicados">Excel</a>
+    <a class="button button-secondary button-small" href="{{ url_pdf }}{% if consulta %}?{{ consulta }}{% endif %}" target="_blank" rel="noopener" title="Abrir em PDF com os filtros aplicados">PDF</a>
+</div>

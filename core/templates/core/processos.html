@@ -9,6 +9,8 @@
             <p>Os processos do escritório e os encontrados no DJEN pelas OABs dos advogados cadastrados.</p>
         </div>
         <div class="page-heading-actions">
+            {% url 'processos-relatorio' formato='xlsx' as rel_xlsx %}{% url 'processos-relatorio' formato='pdf' as rel_pdf %}
+            {% include "core/_relatorio_botoes.html" with url_xlsx=rel_xlsx url_pdf=rel_pdf consulta=query_string %}
             {% if can_add_advogado %}<a class="button button-secondary" href="{% url 'record-create' module='advogados' %}">Cadastrar OAB de advogado</a>{% endif %}
             {% if can_add %}<a class="button" href="{% url 'record-create' module='processos' %}"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg> Novo processo</a>{% endif %}
         </div>

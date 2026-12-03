@@ -15,6 +15,8 @@ from django.views.decorators.http import require_POST
 
 from juridico.models import Audiencia, Prazo, Tarefa
 
+from .relatorios import Relatorio, limite_de_linhas, resposta_relatorio
+
 VISOES = (("lista", "Lista"), ("dia", "Dia"), ("semana", "Semana"), ("mes", "Mês"))
 PROXIMOS_DIAS = 30
 DIAS_SEMANA = ("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")
@@ -272,6 +274,7 @@ def agenda(request):
             "tipos": tipos,
             "pode": pode,
             "total": total,
+            "consulta": _consulta(request),
             "links_novos": [
                 (rotulo, reverse("record-create", kwargs={"module": modulo}))
                 for chave, modulo, rotulo, perm in (
@@ -313,3 +316,90 @@ def concluir(request, tipo, pk):
     else:
         raise PermissionDenied
     return redirect(destino)
+
+
+def _consulta(request):
+    params = request.GET.copy()
+    params.pop("page", None)
+    return params.urlencode()
+
+
+def _nome(usuario):
+    return (usuario.get_full_name() or usuario.get_username()) if usuario else ""
+
+
+@login_required
+def agenda_relatorio(request, formato):
+    """Relatório da Agenda com a mesma visão, período, tipos e filtros da tela."""
+    user = request.user
+    pode = {
+        "audiencias": user.has_perm("juridico.view_audiencia"),
+        "prazos": user.has_perm("juridico.view_prazo"),
+        "tarefas": user.has_perm("juridico.view_tarefa"),
+    }
+    if not any(pode.values()):
+        raise PermissionDenied
+    visao = request.GET.get("visao") if request.GET.get("visao") in dict(VISOES) else "semana"
+    busca = (request.GET.get("q") or "").strip()[:100]
+    hoje = timezone.localdate()
+    try:
+        referencia = date.fromisoformat(request.GET.get("data", ""))
+    except ValueError:
+        referencia = hoje
+    somente_meus = request.GET.get("meus") == "1"
+    tipos = [t for t in request.GET.getlist("tipo") if t in pode] or [t for t, ok in pode.items() if ok]
+    nomes = {"audiencias": "Audiências", "prazos": "Prazos", "tarefas": "Tarefas"}
+    filtros = ["Tipos: " + ", ".join(nomes[t] for t in tipos)]
+
+    if visao == "lista":
+        eventos = []
+        for grupo in _pendencias(user, pode, tipos, somente_meus, busca, hoje):
+            eventos += [(grupo["titulo"], e) for e in grupo["itens"]]
+        filtros.insert(0, f"Pendências em aberto até {hoje + timedelta(days=PROXIMOS_DIAS):%d/%m/%Y}")
+    else:
+        inicio, fim = _periodo(visao, referencia)
+        if visao == "mes":
+            inicio = referencia.replace(day=1)
+            fim = referencia.replace(day=calendar.monthrange(referencia.year, referencia.month)[1])
+        tz = timezone.get_current_timezone()
+        lista = []
+        if pode["audiencias"] and "audiencias" in tipos:
+            qs = Audiencia.objects.select_related("processo", "responsavel", "cliente").filter(
+                data_hora__gte=timezone.make_aware(datetime.combine(inicio, time.min), tz),
+                data_hora__lt=timezone.make_aware(datetime.combine(fim + timedelta(days=1), time.min), tz),
+            ).exclude(status=Audiencia.Status.CANCELADA)
+            lista += [_evento_audiencia(a) for a in (qs.filter(responsavel=user) if somente_meus else qs)]
+        if pode["prazos"] and "prazos" in tipos:
+            qs = Prazo.objects.select_related("processo", "responsavel").filter(data_vencimento__range=(inicio, fim))
+            lista += [_evento_prazo(p, hoje) for p in (qs.filter(responsavel=user) if somente_meus else qs)]
+        if pode["tarefas"] and "tarefas" in tipos:
+            qs = Tarefa.objects.select_related("processo", "responsavel").filter(
+                vencimento__range=(inicio, fim)
+            ).exclude(status=Tarefa.Status.CANCELADA)
+            lista += [_evento_tarefa(t, hoje) for t in (qs.filter(responsavel=user) if somente_meus else qs)]
+        if busca:
+            termo = busca.lower()
+            lista = [e for e in lista if termo in e["titulo"].lower() or termo in (e["detalhe"] or "").lower()]
+        lista.sort(key=lambda e: (e["data"] or date.max, e["ordem"], e["tipo"], e["titulo"]))
+        eventos = [("", e) for e in lista]
+        filtros.insert(0, f"Período: {inicio:%d/%m/%Y} a {fim:%d/%m/%Y}")
+    if busca:
+        filtros.append(f"Busca: {busca}")
+    if somente_meus:
+        filtros.append("Só os meus")
+
+    linhas = []
+    for grupo, evento in eventos:
+        situacao = evento["status"] + (" (atrasado)" if evento.get("atrasado") else "")
+        linha = [evento["data"], evento["hora"], evento["rotulo"], evento["titulo"], evento["detalhe"],
+                 _nome(evento["responsavel"]), situacao]
+        linhas.append(([grupo] if visao == "lista" else []) + linha)
+    colunas = [("Data", "date"), ("Hora", "text"), ("Tipo", "text"), ("Compromisso", "text"),
+               ("Processo / cliente", "text"), ("Responsável", "text"), ("Situação", "text")]
+    if visao == "lista":
+        colunas = [("Grupo", "text")] + colunas
+    relatorio = Relatorio(
+        titulo="Agenda", colunas=colunas, linhas=linhas[: limite_de_linhas(formato)], filtros=filtros,
+        usuario=user, total_registros=len(linhas),
+    )
+    return resposta_relatorio(relatorio, formato)

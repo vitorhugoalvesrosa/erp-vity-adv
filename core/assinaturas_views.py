@@ -24,6 +24,7 @@ from juridico.documentos import gerar_pdf, nome_arquivo
 from juridico.models import DocumentoAssinatura, ModeloDocumento
 
 from .models import IntegracaoAPI, integracao
+from .relatorios import Relatorio, limite_de_linhas, resposta_relatorio
 
 logger = logging.getLogger(__name__)
 MAX_PDF = 10 * 1024 * 1024
@@ -88,13 +89,7 @@ def assinatura_nova(request):
 @login_required
 def assinaturas(request):
     _require(request, "juridico.view_documentoassinatura")
-    qs = DocumentoAssinatura.objects.select_related("conta").defer("arquivo", "arquivo_assinado")
-    busca = (request.GET.get("q") or "").strip()[:100]
-    status = request.GET.get("status", "")
-    if busca:
-        qs = qs.filter(Q(titulo__icontains=busca) | Q(conta__nome__icontains=busca))
-    if status in DocumentoAssinatura.Status.values:
-        qs = qs.filter(status=status)
+    qs, busca, status = _filtrar_assinaturas(request)
     return render(
         request,
         "core/assinaturas.html",
@@ -105,6 +100,7 @@ def assinaturas(request):
             "busca": busca,
             "status": status,
             "status_opcoes": DocumentoAssinatura.Status.choices,
+            "consulta": _consulta(request),
             "clientes": Conta.objects.order_by("nome").only("pk", "nome")[:500],
             "autentique_ok": bool((c := integracao(IntegracaoAPI.Servico.AUTENTIQUE)) and c.tem_chave),
         },
@@ -215,3 +211,50 @@ def assinatura_webhook(request, token):
         except autentique.AutentiqueErro:
             logger.warning("Webhook do Autentique: falha ao atualizar o documento %s", documento.pk, exc_info=True)
     return JsonResponse({"ok": True, "atualizados": atualizados})
+
+
+def _consulta(request):
+    params = request.GET.copy()
+    params.pop("page", None)
+    return params.urlencode()
+
+
+def _filtrar_assinaturas(request):
+    qs = DocumentoAssinatura.objects.select_related("conta").defer("arquivo", "arquivo_assinado")
+    busca = (request.GET.get("q") or "").strip()[:100]
+    status = request.GET.get("status", "")
+    if busca:
+        qs = qs.filter(Q(titulo__icontains=busca) | Q(conta__nome__icontains=busca))
+    if status in DocumentoAssinatura.Status.values:
+        qs = qs.filter(status=status)
+    else:
+        status = ""
+    return qs, busca, status
+
+
+@login_required
+def assinaturas_relatorio(request, formato):
+    _require(request, "juridico.view_documentoassinatura")
+    qs, busca, status = _filtrar_assinaturas(request)
+    total = qs.count()
+    linhas = []
+    for doc in qs[: limite_de_linhas(formato)]:
+        signatarios = ", ".join(
+            s.get("nome") or s.get("email") or "" for s in (doc.signatarios or []) if isinstance(s, dict)
+        )
+        linhas.append([
+            doc.titulo, doc.conta.nome if doc.conta_id else "", doc.get_status_display(), signatarios,
+            doc.icp_titular, doc.criado_em, doc.atualizado_em,
+        ])
+    filtros = []
+    if status:
+        filtros.append(f"Status: {DocumentoAssinatura.Status(status).label}")
+    if busca:
+        filtros.append(f"Busca: {busca}")
+    relatorio = Relatorio(
+        titulo="Assinaturas",
+        colunas=[("Documento", "text"), ("Cliente", "text"), ("Status", "text"), ("Signatários", "text"),
+                 ("Certificado ICP", "text"), ("Criado em", "datetime"), ("Atualizado em", "datetime")],
+        linhas=linhas, filtros=filtros, usuario=request.user, total_registros=total,
+    )
+    return resposta_relatorio(relatorio, formato)

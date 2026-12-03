@@ -24,6 +24,7 @@ from financeiro.models import Cobranca, ConfiguracaoCobranca, ContaReceber, Taxa
 
 from .configuration_forms import ConfiguracaoCobrancaForm
 from .forms import CobrancaForm
+from .relatorios import Relatorio, limite_de_linhas, resposta_relatorio
 
 logger = logging.getLogger(__name__)
 
@@ -235,13 +236,9 @@ def cobranca_cancelar(request, pk):
 @login_required
 def cobrancas(request):
     _require(request, "financeiro.view_cobranca")
-    qs = Cobranca.objects.select_related("conta_receber__conta")
-    busca = (request.GET.get("q") or "").strip()[:100]
-    status = request.GET.get("status", "")
-    if busca:
-        qs = qs.filter(Q(conta_receber__conta__nome__icontains=busca) | Q(id_externo__icontains=busca))
-    if status in Cobranca.Status.values:
-        qs = qs.filter(status=status)
+    qs, busca, status = _filtrar_cobrancas(request)
+    params = request.GET.copy()
+    params.pop("page", None)
     return render(
         request,
         "core/cobrancas.html",
@@ -253,6 +250,7 @@ def cobrancas(request):
             "status": status,
             "status_opcoes": Cobranca.Status.choices,
             "configurada": bool(servico.contas_utilizaveis()),
+            "consulta": params.urlencode(),
         },
     )
 
@@ -386,3 +384,53 @@ def conciliacao(request):
             "com_sugestao": sum(1 for c in pendentes if c.sugestoes),
         },
     )
+
+
+def _filtrar_cobrancas(request):
+    qs = Cobranca.objects.select_related("conta_receber__conta")
+    busca = (request.GET.get("q") or "").strip()[:100]
+    status = request.GET.get("status", "")
+    if busca:
+        qs = qs.filter(Q(conta_receber__conta__nome__icontains=busca) | Q(id_externo__icontains=busca))
+    if status in Cobranca.Status.values:
+        qs = qs.filter(status=status)
+    else:
+        status = ""
+    return qs, busca, status
+
+
+@login_required
+def cobrancas_relatorio(request, formato):
+    _require(request, "financeiro.view_cobranca")
+    qs, busca, status = _filtrar_cobrancas(request)
+    total = qs.count()
+    linhas = [
+        [
+            item.pk,
+            item.conta_receber.conta.nome,
+            item.get_forma_display() + (f" {item.parcelas_cartao}x" if item.parcelas_cartao > 1 else ""),
+            item.vencimento,
+            item.get_status_display(),
+            item.pago_em,
+            item.id_externo,
+            item.valor,
+            item.valor_pago,
+            item.valor_liquido,
+        ]
+        for item in qs[: limite_de_linhas(formato)]
+    ]
+    filtros = []
+    if status:
+        filtros.append(f"Status: {Cobranca.Status(status).label}")
+    if busca:
+        filtros.append(f"Busca: {busca}")
+    relatorio = Relatorio(
+        titulo="Cobranças",
+        colunas=[
+            ("Nº", "text"), ("Cliente", "text"), ("Forma", "text"), ("Vencimento", "date"), ("Status", "text"),
+            ("Pago em", "date"), ("ID no banco", "text"), ("Valor", "currency"), ("Valor pago", "currency"),
+            ("Líquido recebido", "currency"),
+        ],
+        linhas=linhas, filtros=filtros, usuario=request.user, total_registros=total,
+    )
+    return resposta_relatorio(relatorio, formato)
