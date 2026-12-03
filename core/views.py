@@ -1072,9 +1072,12 @@ def record_edit(request, module, pk=None):
 
             digitos = "".join(ch for ch in saved.numero_cnj if ch.isdigit())
             if len(digitos) == 20:
-                Publicacao.objects.filter(
-                    processo__isnull=True, numero_processo=formatar_cnj(digitos)
-                ).update(processo=saved)
+                from juridico.models import vincular_tratamentos
+
+                sem_processo = Publicacao.objects.filter(processo__isnull=True, numero_processo=formatar_cnj(digitos))
+                ids = list(sem_processo.values_list("pk", flat=True))
+                sem_processo.update(processo=saved)
+                vincular_tratamentos(ids, saved.pk)
         atendimento_id = request.GET.get("atendimento", "")
         if module == "processos" and not instance and atendimento_id.isdigit():
             Atendimento.objects.filter(pk=int(atendimento_id), cliente=saved.cliente).update(
