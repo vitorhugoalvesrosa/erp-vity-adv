@@ -91,7 +91,7 @@
         {% elif publicacao.numero_processo %}
             <section class="panel pub-lateral pub-sem-processo">
                 <h2>Processo não cadastrado</h2>
-                <p class="muted">O processo <span class="num">{{ publicacao.numero_processo }}</span> ainda não está no ERP. Cadastre para vincular esta e as próximas publicações dele e poder criar prazos.</p>
+                <p class="muted">O processo <span class="num">{{ publicacao.numero_processo }}</span> ainda não está no ERP. Cadastre para vincular esta e as próximas publicações dele. Prazos e tarefas criados antes passam para o processo quando ele for cadastrado.</p>
                 <div class="pub-lateral-acoes">
                     {% if cadastrar_processo %}<a class="button" href="{{ cadastrar_processo }}"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg> Cadastrar processo</a>{% endif %}
                     {% if encontrado %}<a class="button button-secondary" href="{% url 'encontrado-consulta' pk=encontrado.pk %}">Ver no DJEN</a>{% endif %}
@@ -112,19 +112,18 @@
                     </ul>
                 {% endif %}
                 {% if can_add_prazo %}
-                    {% if publicacao.processo %}
-                        <form class="pub-prazo-form" method="post">
-                            {% csrf_token %}
-                            <input type="hidden" name="next" value="{{ voltar }}">
-                            <input type="hidden" name="action" value="criar_prazo">
-                            <label for="prazo-dias">Prazo de</label>
-                            <input class="form-control" id="prazo-dias" type="number" name="dias" min="1" max="365" value="{{ prazo_padrao }}">
-                            <span>dias úteis</span>
-                            <button class="button button-secondary" type="submit"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg> Adicionar</button>
-                        </form>
-                        <p class="helptext">{% if teor.prazo_dias and not publicacao.prazo_ia_dias %}Preenchido com o prazo encontrado no texto (“{{ teor.prazo_texto }}”). {% endif %}Contado do dia seguinte à publicação ({{ publicacao.publicada_em|date:"d/m/Y" }}), sem sábados e domingos. Feriados e suspensões não entram: confira.</p>
-                    {% else %}
-                        <p class="helptext">Para criar prazos, cadastre ou vincule o processo acima.</p>
+                    <form class="pub-prazo-form" method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ voltar }}">
+                        <input type="hidden" name="action" value="criar_prazo">
+                        <label for="prazo-dias">Prazo de</label>
+                        <input class="form-control" id="prazo-dias" type="number" name="dias" min="1" max="365" value="{{ prazo_padrao }}">
+                        <span>dias úteis</span>
+                        <button class="button button-secondary" type="submit"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg> Adicionar</button>
+                    </form>
+                    <p class="helptext">{% if teor.prazo_dias and not publicacao.prazo_ia_dias %}Preenchido com o prazo encontrado no texto (“{{ teor.prazo_texto }}”). {% endif %}Contado do dia seguinte à publicação ({{ publicacao.publicada_em|date:"d/m/Y" }}), sem sábados e domingos. Feriados e suspensões não entram: confira.</p>
+                    {% if not publicacao.processo %}
+                        <p class="helptext">Processo ainda não cadastrado: o prazo e a tarefa podem ser criados agora e vinculados ao processo depois.</p>
                     {% endif %}
                 {% endif %}
             </section>
