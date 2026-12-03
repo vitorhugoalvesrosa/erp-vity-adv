@@ -9,6 +9,7 @@
             <p class="num">{{ processo.numero_cnj }} · {{ processo.tribunal }}{% if processo.vara %} · {{ processo.vara }}{% endif %}</p>
         </div>
         <div class="page-heading-actions">
+            <a class="button button-secondary" href="{% url 'processo-ficha-pdf' pk=processo.pk %}" target="_blank" rel="noopener" title="Dados, andamentos, prazos, audiências, publicações, documentos e financeiro"><svg class="icon" aria-hidden="true"><use href="#icon-download"></use></svg> Ficha em PDF</a>
             {% if perms.juridico.add_pecajuridica %}
                 <a class="button" href="{% url 'peca-nova' %}?processo={{ processo.pk }}"><svg class="icon" aria-hidden="true"><use href="#icon-pen"></use></svg> Criar peça</a>
             {% endif %}

@@ -302,3 +302,100 @@ def ai_settings_remove(request):
     AIConfiguration.objects.all().delete()
     messages.success(request, "Conta de IA desconectada e chave removida do banco.")
     return redirect("ai-settings")
+
+
+@login_required
+def processo_ficha_pdf(request, pk):
+    """Ficha completa do processo em PDF: dados, andamentos, agenda, publicações, documentos e financeiro."""
+    from django.http import HttpResponse
+
+    from .relatorios import Relatorio, gerar_pdf_secoes
+
+    _require(request, "juridico.view_processo")
+    processo = get_object_or_404(
+        Processo.objects.select_related("cliente", "responsavel").prefetch_related("advogados"), pk=pk
+    )
+    pode = request.user.has_perm
+
+    def nome(usuario):
+        return (usuario.get_full_name() or usuario.get_username()) if usuario else ""
+
+    def secao(titulo, colunas, linhas, limite=300):
+        linhas = list(linhas)
+        return (titulo, Relatorio(titulo=titulo, colunas=colunas, linhas=linhas[:limite], total_registros=len(linhas)))
+
+    dados = [
+        ("Número CNJ", processo.numero_cnj),
+        ("Título", processo.titulo),
+        ("Cliente", f"{processo.cliente.nome} ({processo.cliente.documento})"),
+        ("Parte contrária", processo.parte_contraria),
+        ("Tribunal / vara", " · ".join(v for v in (processo.tribunal, processo.vara) if v)),
+        ("Área / status", f"{processo.get_area_display()} · {processo.get_status_display()}"),
+        ("Responsável", nome(processo.responsavel)),
+        ("Advogados", ", ".join(f"{a.nome} ({a.oab})" for a in processo.advogados.all())),
+        ("Valor da causa", processo.valor_causa and f"R$ {processo.valor_causa:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")),
+        ("Observações", processo.observacoes),
+    ]
+    if processo.resumo_ia:
+        dados.append(("Resumo (IA)", processo.resumo_ia))
+
+    secoes = []
+    if pode("juridico.view_movimentacao"):
+        secoes.append(secao(
+            "Movimentações", [("Data", "date"), ("Descrição", "text"), ("Origem", "text")],
+            ([m.data, m.descricao, m.origem] for m in processo.movimentacoes.all()),
+        ))
+    if pode("juridico.view_prazo"):
+        secoes.append(secao(
+            "Prazos", [("Vencimento", "date"), ("Prazo", "text"), ("Responsável", "text"), ("Status", "text")],
+            ([p.data_vencimento, p.titulo, nome(p.responsavel), p.get_status_display()]
+             for p in processo.prazos.select_related("responsavel").order_by("data_vencimento")),
+        ))
+    if pode("juridico.view_audiencia"):
+        secoes.append(secao(
+            "Audiências", [("Data e hora", "datetime"), ("Audiência", "text"), ("Local", "text"), ("Status", "text")],
+            ([a.data_hora, a.titulo, a.local or a.modalidade, a.get_status_display()]
+             for a in processo.audiencias.order_by("data_hora")),
+        ))
+    if pode("juridico.view_tarefa"):
+        secoes.append(secao(
+            "Tarefas", [("Vencimento", "date"), ("Tarefa", "text"), ("Responsável", "text"), ("Prioridade", "text"), ("Status", "text")],
+            ([t.vencimento, t.titulo, nome(t.responsavel), t.get_prioridade_display(), t.get_status_display()]
+             for t in processo.tarefas.select_related("responsavel").order_by("vencimento")),
+        ))
+    if pode("juridico.view_publicacao"):
+        secoes.append(secao(
+            "Publicações", [("Data", "date"), ("Publicação", "text"), ("Tribunal", "text"), ("Situação", "text")],
+            ([p.publicada_em, p.titulo, p.tribunal, "Tratada" if p.processada else ("Descartada" if p.descartada else "Pendente")]
+             for p in processo.publicacoes.all()),
+        ))
+    if pode("crm.view_anexocliente"):
+        secoes.append(secao(
+            "Documentos", [("Enviado em", "date"), ("Documento", "text"), ("Tipo", "text"), ("Válido até", "date")],
+            ([d.enviado_em.date(), d.descricao or d.nome_arquivo, d.get_categoria_display(), d.validade]
+             for d in processo.documentos_cliente.defer("conteudo").order_by("-enviado_em")),
+        ))
+    if pode("juridico.view_honorario"):
+        secoes.append(secao(
+            "Honorários", [("Descrição", "text"), ("Tipo", "text"), ("Vencimento", "date"), ("Status", "text"), ("Valor", "currency")],
+            ([h.descricao, h.get_tipo_display(), h.vencimento, h.get_status_display(), h.valor] for h in processo.honorarios.all()),
+        ))
+    if pode("juridico.view_despesa"):
+        secoes.append(secao(
+            "Despesas", [("Data", "date"), ("Descrição", "text"), ("Status", "text"), ("Valor", "currency")],
+            ([d.data, d.descricao, d.get_status_display(), d.valor] for d in processo.despesas.order_by("data")),
+        ))
+    if pode("juridico.view_timesheet"):
+        secoes.append(secao(
+            "Horas trabalhadas", [("Data", "date"), ("Atividade", "text"), ("Profissional", "text"), ("Horas", "number"), ("Valor", "currency")],
+            ([t.data, t.descricao, nome(t.usuario), round(t.minutos / 60, 2), (t.valor_hora * t.minutos / 60)]
+             for t in processo.timesheets.select_related("usuario").order_by("data")),
+        ))
+
+    conteudo = gerar_pdf_secoes(
+        f"Ficha do processo {processo.numero_cnj}", secoes, usuario=request.user,
+        subtitulo=processo.cliente.nome, dados=dados,
+    )
+    response = HttpResponse(conteudo, content_type="application/pdf")
+    response["Content-Disposition"] = f'inline; filename="ficha-processo-{processo.numero_cnj}.pdf"'
+    return response

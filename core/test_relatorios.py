@@ -149,3 +149,59 @@ class RelatoriosTelasTests(TestCase):
         linhas = valores(planilha(self.client.get(reverse("documentos-relatorio", args=["xlsx"]), {"categoria": "identidade"})))
         self.assertIn(("Ana Souza", "52998224725", "Documento de identidade (RG/CNH)", "rg.pdf"), [tuple(l[:4]) for l in linhas])
         self.assertNotIn("Beatriz Lima", [l[0] for l in linhas])
+
+
+class RelatoriosOutrasTelasTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        setup_access_groups()
+        users = get_user_model().objects
+        cls.admin = users.create_superuser("rel2-admin", password="test-password", first_name="Rita")
+        cls.cliente = Conta.objects.create(nome="Ana Souza", documento="52998224725", tipo_pessoa="pf")
+        cls.processo = Processo.objects.create(
+            numero_cnj="0000010-02.2025.8.19.0001", titulo="Cobrança", cliente=cls.cliente, tribunal="TJRJ",
+            responsavel=cls.admin, valor_causa=Decimal("15000"),
+        )
+
+    def setUp(self):
+        self.client.force_login(self.admin)
+
+    def test_telas_tem_botoes_e_geram(self):
+        for tela, relatorio in (
+            ("agenda", "agenda-relatorio"),
+            ("pecas", "pecas-relatorio"),
+            ("assinaturas", "assinaturas-relatorio"),
+            ("djen-consultas", "djen-relatorio"),
+        ):
+            with self.subTest(tela=tela):
+                self.assertContains(self.client.get(reverse(tela)), reverse(relatorio, args=["xlsx"]))
+                for formato in ("xlsx", "pdf"):
+                    self.assertEqual(self.client.get(reverse(relatorio, args=[formato])).status_code, 200)
+
+    def test_agenda_lista_eventos_do_periodo(self):
+        from juridico.models import Prazo, Tarefa
+
+        hoje = timezone.localdate()
+        Prazo.objects.create(processo=self.processo, titulo="Contestação", responsavel=self.admin, data_vencimento=hoje)
+        Tarefa.objects.create(titulo="Ligar para cliente", responsavel=self.admin, vencimento=hoje + timedelta(days=60))
+        linhas = valores(planilha(self.client.get(reverse("agenda-relatorio", args=["xlsx"]), {"visao": "dia", "data": hoje.isoformat()})))
+        titulos = [l[3] for l in linhas if l[2] in ("Prazo", "Tarefa")]
+        self.assertEqual(titulos, ["Contestação"])
+        self.assertTrue(any(str(l[0]).startswith("Filtros: Período") for l in linhas))
+
+    def test_ficha_do_processo(self):
+        from juridico.models import Movimentacao
+
+        Movimentacao.objects.create(processo=self.processo, data=date(2025, 2, 1), descricao="Juntada de petição")
+        AnexoCliente.objects.create(conta=self.cliente, processo=self.processo, nome_arquivo="inicial.pdf", categoria="processual", conteudo=b"x")
+        self.assertContains(self.client.get(reverse("processo-ai", args=[self.processo.pk])), reverse("processo-ficha-pdf", args=[self.processo.pk]))
+        resposta = self.client.get(reverse("processo-ficha-pdf", args=[self.processo.pk]))
+        self.assertEqual(resposta["Content-Type"], "application/pdf")
+        texto = texto_pdf(resposta)
+        for trecho in ("0000010-02.2025.8.19.0001", "Ana Souza", "R$ 15.000,00", "Movimentações", "Juntada de petição", "Documentos", "inicial.pdf", "Prazos"):
+            self.assertIn(trecho, texto)
+
+    def test_ficha_respeita_permissoes(self):
+        sem = get_user_model().objects.create_user("rel2-sem", password="x")
+        self.client.force_login(sem)
+        self.assertEqual(self.client.get(reverse("processo-ficha-pdf", args=[self.processo.pk])).status_code, 403)

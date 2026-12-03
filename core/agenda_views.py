@@ -11,6 +11,8 @@ from django.utils import timezone
 
 from juridico.models import Audiencia, Prazo, Tarefa
 
+from .relatorios import Relatorio, limite_de_linhas, resposta_relatorio
+
 VISOES = (("dia", "Dia"), ("semana", "Semana"), ("mes", "Mês"))
 DIAS_SEMANA = ("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")
 MESES = (
@@ -49,8 +51,12 @@ def _titulo(visao, referencia, inicio, fim):
     return f"{MESES[referencia.month - 1].capitalize()} de {referencia.year}"
 
 
-@login_required
-def agenda(request):
+def _nome(usuario):
+    return (usuario.get_full_name() or usuario.get_username()) if usuario else ""
+
+
+def _coletar(request):
+    """Período, filtros e eventos da agenda (usado pela tela e pelo relatório)."""
     user = request.user
     pode = {
         "audiencias": user.has_perm("juridico.view_audiencia"),
@@ -85,24 +91,24 @@ def agenda(request):
         for item in qs:
             local = timezone.localtime(item.data_hora)
             add(local.date(), {
-                "tipo": "audiencia", "rotulo": "Audiência", "hora": local.strftime("%H:%M"), "titulo": item.titulo,
+                "tipo": "audiencia", "rotulo": "Audiência", "responsavel": _nome(item.responsavel), "hora": local.strftime("%H:%M"), "titulo": item.titulo,
                 "detalhe": item.processo.numero_cnj if item.processo_id else "", "status": item.get_status_display(),
                 "url": reverse("record-edit", kwargs={"module": "audiencias", "pk": item.pk}), "ordem": local.time(),
             })
     if pode["prazos"] and "prazos" in tipos:
-        qs = Prazo.objects.select_related("processo").filter(data_vencimento__range=(inicio, fim))
+        qs = Prazo.objects.select_related("processo", "responsavel").filter(data_vencimento__range=(inicio, fim))
         if somente_meus:
             qs = qs.filter(responsavel=user)
         for item in qs:
             add(item.data_vencimento, {
-                "tipo": "prazo", "rotulo": "Prazo", "hora": "", "titulo": item.titulo,
+                "tipo": "prazo", "rotulo": "Prazo", "responsavel": _nome(item.responsavel), "hora": "", "titulo": item.titulo,
                 "detalhe": item.processo.numero_cnj if item.processo_id else "", "status": item.get_status_display(),
                 "atrasado": item.status == Prazo.Status.ABERTO and item.data_vencimento < hoje,
                 "concluido": item.status != Prazo.Status.ABERTO,
                 "url": reverse("record-edit", kwargs={"module": "prazos", "pk": item.pk}), "ordem": time.min,
             })
     if pode["tarefas"] and "tarefas" in tipos:
-        qs = Tarefa.objects.select_related("processo").filter(vencimento__range=(inicio, fim)).exclude(
+        qs = Tarefa.objects.select_related("processo", "responsavel").filter(vencimento__range=(inicio, fim)).exclude(
             status=Tarefa.Status.CANCELADA
         )
         if somente_meus:
@@ -110,12 +116,25 @@ def agenda(request):
         for item in qs:
             aberta = item.status in (Tarefa.Status.PENDENTE, Tarefa.Status.EM_ANDAMENTO)
             add(item.vencimento, {
-                "tipo": "tarefa", "rotulo": "Tarefa", "hora": "", "titulo": item.titulo,
+                "tipo": "tarefa", "rotulo": "Tarefa", "responsavel": _nome(item.responsavel), "hora": "", "titulo": item.titulo,
                 "detalhe": item.processo.numero_cnj if item.processo_id else "", "status": item.get_status_display(),
                 "atrasado": aberta and item.vencimento < hoje, "concluido": not aberta,
                 "url": reverse("record-edit", kwargs={"module": "tarefas", "pk": item.pk}), "ordem": time.min,
             })
 
+    return {
+        "user": user, "pode": pode, "visao": visao, "hoje": hoje, "referencia": referencia,
+        "somente_meus": somente_meus, "tipos": tipos, "inicio": inicio, "fim": fim, "eventos": eventos,
+    }
+
+
+@login_required
+def agenda(request):
+    dados = _coletar(request)
+    user, pode, visao, hoje, referencia = dados["user"], dados["pode"], dados["visao"], dados["hoje"], dados["referencia"]
+    somente_meus, tipos, inicio, fim, eventos = (
+        dados["somente_meus"], dados["tipos"], dados["inicio"], dados["fim"], dados["eventos"]
+    )
     dias = []
     atual = inicio
     while atual <= fim:
@@ -148,6 +167,7 @@ def agenda(request):
             "tipos": tipos,
             "pode": pode,
             "total": total,
+            "consulta": _consulta(request),
             "links_novos": [
                 (rotulo, reverse("record-create", kwargs={"module": modulo}))
                 for chave, modulo, rotulo, perm in (
@@ -159,3 +179,39 @@ def agenda(request):
             ],
         },
     )
+
+
+def _consulta(request):
+    params = request.GET.copy()
+    params.pop("page", None)
+    return params.urlencode()
+
+
+@login_required
+def agenda_relatorio(request, formato):
+    dados = _coletar(request)
+    visao, referencia = dados["visao"], dados["referencia"]
+    linhas = []
+    for dia in sorted(dados["eventos"]):
+        if visao == "mes" and dia.month != referencia.month:
+            continue
+        for evento in sorted(dados["eventos"][dia], key=lambda e: (e["ordem"], e["tipo"], e["titulo"])):
+            situacao = evento["status"]
+            if evento.get("atrasado"):
+                situacao += " (atrasado)"
+            linhas.append([dia, evento["hora"], evento["rotulo"], evento["titulo"], evento["detalhe"], evento["responsavel"], situacao])
+    inicio, fim = dados["inicio"], dados["fim"]
+    if visao == "mes":
+        inicio = referencia.replace(day=1)
+        fim = referencia.replace(day=calendar.monthrange(referencia.year, referencia.month)[1])
+    nomes = {"audiencias": "Audiências", "prazos": "Prazos", "tarefas": "Tarefas"}
+    filtros = [f"Período: {inicio:%d/%m/%Y} a {fim:%d/%m/%Y}", "Tipos: " + ", ".join(nomes[t] for t in dados["tipos"])]
+    if dados["somente_meus"]:
+        filtros.append("Só os meus")
+    relatorio = Relatorio(
+        titulo="Agenda",
+        colunas=[("Data", "date"), ("Hora", "text"), ("Tipo", "text"), ("Compromisso", "text"),
+                 ("Processo", "text"), ("Responsável", "text"), ("Situação", "text")],
+        linhas=linhas[: limite_de_linhas(formato)], filtros=filtros, usuario=request.user, total_registros=len(linhas),
+    )
+    return resposta_relatorio(relatorio, formato)

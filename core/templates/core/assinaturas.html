@@ -7,6 +7,10 @@
             <h1>Assinaturas</h1>
             <p>Envie PDFs para o cliente assinar (Autentique) ou assine com o certificado A1 do escritório (ICP-Brasil).</p>
         </div>
+        <div class="page-heading-actions">
+            {% url 'assinaturas-relatorio' formato='xlsx' as rel_xlsx %}{% url 'assinaturas-relatorio' formato='pdf' as rel_pdf %}
+            {% include "core/_relatorio_botoes.html" with url_xlsx=rel_xlsx url_pdf=rel_pdf consulta=consulta %}
+        </div>
     </header>
 
     {% if not autentique_ok %}

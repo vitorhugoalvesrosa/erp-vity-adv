@@ -198,62 +198,39 @@ def gerar_xlsx(relatorio):
 
 # ---------------------------------------------------------------- PDF
 
-def gerar_pdf(relatorio):
-    empresa = _empresa()
-    paisagem = len(relatorio.colunas) > 5
-    tamanho = landscape(A4) if paisagem else A4
-    margem = 14 * mm
-    buffer = BytesIO()
-    nome_empresa = (empresa.trade_name or empresa.legal_name) if empresa else "ERP Vity ADV"
-    documento = SimpleDocTemplate(
-        buffer, pagesize=tamanho, leftMargin=margem, rightMargin=margem, topMargin=14 * mm, bottomMargin=16 * mm,
-        title=relatorio.titulo, author=nome_empresa,
-    )
-    primaria = colors.HexColor(empresa.primary_color if empresa and empresa.primary_color else "#0B7A83")
-    titulo = ParagraphStyle("Titulo", fontName="Helvetica-Bold", fontSize=14, leading=18, textColor=primaria)
-    info = ParagraphStyle("Info", fontName="Helvetica", fontSize=8, leading=11, textColor=colors.HexColor("#555555"))
-    celula = ParagraphStyle("Celula", fontName="Helvetica", fontSize=7.5, leading=9.5)
-    celula_num = ParagraphStyle("CelulaNum", parent=celula, alignment=2)
-    cabecalho = ParagraphStyle("Cabecalho", parent=celula, fontName="Helvetica-Bold", textColor=colors.white)
-    cabecalho_num = ParagraphStyle("CabecalhoNum", parent=cabecalho, alignment=2)
+def _formatar_pdf(valor, tipo):
+    if tipo == "currency":
+        return formatar_moeda(_numero(valor)) if _numero(valor) is not None else ""
+    if tipo == "number":
+        return formatar_numero(_numero(valor)) if _numero(valor) is not None else ""
+    texto = _texto(valor)
+    return texto if len(texto) <= 400 else texto[:400] + "…"
 
-    historia = []
-    topo = [Paragraph(escape(relatorio.titulo), titulo)]
-    detalhes = f"{escape(nome_empresa)} · gerado em {timezone.localtime():%d/%m/%Y %H:%M}"
-    if _usuario(relatorio):
-        detalhes += f" por {escape(_usuario(relatorio))}"
-    total = relatorio.total_registros or len(relatorio.linhas)
-    detalhes += f" · {total} registro{'s' if total != 1 else ''}"
-    topo.append(Paragraph(detalhes, info))
-    if relatorio.filtros:
-        topo.append(Paragraph("Filtros: " + escape(" · ".join(relatorio.filtros)), info))
-    if empresa and empresa.has_logo:
-        try:
-            logo = Image(BytesIO(bytes(empresa.logo_data)), width=30 * mm, height=14 * mm, kind="proportional")
-            cabeca = Table([[topo, logo]], colWidths=[tamanho[0] - 2 * margem - 34 * mm, 34 * mm])
-            cabeca.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("ALIGN", (1, 0), (1, 0), "RIGHT"), ("LEFTPADDING", (0, 0), (-1, -1), 0)]))
-            historia.append(cabeca)
-        except Exception:
-            historia.extend(topo)
-    else:
-        historia.extend(topo)
-    historia.append(Spacer(1, 5 * mm))
 
+class _Estilos:
+    def __init__(self, primaria):
+        self.primaria = primaria
+        self.titulo = ParagraphStyle("Titulo", fontName="Helvetica-Bold", fontSize=14, leading=18, textColor=primaria)
+        self.secao = ParagraphStyle(
+            "Secao", fontName="Helvetica-Bold", fontSize=10.5, leading=14, textColor=primaria, spaceBefore=6, spaceAfter=3
+        )
+        self.info = ParagraphStyle("Info", fontName="Helvetica", fontSize=8, leading=11, textColor=colors.HexColor("#555555"))
+        self.celula = ParagraphStyle("Celula", fontName="Helvetica", fontSize=7.5, leading=9.5)
+        self.celula_num = ParagraphStyle("CelulaNum", parent=self.celula, alignment=2)
+        self.rotulo = ParagraphStyle("Rotulo", parent=self.celula, fontName="Helvetica-Bold", textColor=colors.HexColor("#475467"))
+        self.cabecalho = ParagraphStyle("Cabecalho", parent=self.celula, fontName="Helvetica-Bold", textColor=colors.white)
+        self.cabecalho_num = ParagraphStyle("CabecalhoNum", parent=self.cabecalho, alignment=2)
+
+
+def _tabela(relatorio, largura_util, estilos, vazio="Nenhum registro encontrado com estes filtros."):
     numerico = [tipo in NUMERICOS for _rotulo, tipo in relatorio.colunas]
-
-    def formatar(valor, tipo):
-        if tipo == "currency":
-            return formatar_moeda(_numero(valor)) if _numero(valor) is not None else ""
-        if tipo == "number":
-            return formatar_numero(_numero(valor)) if _numero(valor) is not None else ""
-        texto = _texto(valor)
-        return texto if len(texto) <= 400 else texto[:400] + "…"
-
-    dados = [[Paragraph(escape(rotulo), cabecalho_num if numerico[i] else cabecalho) for i, (rotulo, _t) in enumerate(relatorio.colunas)]]
+    dados = [
+        [Paragraph(escape(rotulo), estilos.cabecalho_num if numerico[i] else estilos.cabecalho) for i, (rotulo, _t) in enumerate(relatorio.colunas)]
+    ]
     for linha in relatorio.linhas:
         dados.append(
             [
-                Paragraph(escape(formatar(valor, tipo)).replace("\n", "<br/>"), celula_num if numerico[i] else celula)
+                Paragraph(escape(_formatar_pdf(valor, tipo)).replace("\n", "<br/>"), estilos.celula_num if numerico[i] else estilos.celula)
                 for i, (valor, (_r, tipo)) in enumerate(zip(linha, relatorio.colunas))
             ]
         )
@@ -261,24 +238,24 @@ def gerar_pdf(relatorio):
     if totais and relatorio.linhas:
         dados.append(
             [
-                Paragraph("<b>Total</b>" if i == 0 else (f"<b>{formatar_moeda(t)}</b>" if t is not None else ""), celula_num if numerico[i] else celula)
+                Paragraph(
+                    "<b>Total</b>" if i == 0 else (f"<b>{formatar_moeda(t)}</b>" if t is not None else ""),
+                    estilos.celula_num if numerico[i] else estilos.celula,
+                )
                 for i, t in enumerate(totais)
             ]
         )
     if not relatorio.linhas:
-        dados.append([Paragraph("Nenhum registro encontrado com estes filtros.", celula)] + [""] * (len(relatorio.colunas) - 1))
+        dados.append([Paragraph(escape(vazio), estilos.celula)] + [""] * (len(relatorio.colunas) - 1))
 
-    largura_util = tamanho[0] - 2 * margem
     pesos = []
     for i, (rotulo, tipo) in enumerate(relatorio.colunas):
-        maior = max([len(rotulo)] + [len(formatar(linha[i], tipo)) for linha in relatorio.linhas[:200]])
+        maior = max([len(rotulo)] + [len(_formatar_pdf(linha[i], tipo)) for linha in relatorio.linhas[:200]])
         pesos.append(min(max(maior, 6), 45))
     soma = sum(pesos) or 1
-    larguras = [largura_util * peso / soma for peso in pesos]
-
-    tabela = Table(dados, colWidths=larguras, repeatRows=1)
+    tabela = Table(dados, colWidths=[largura_util * peso / soma for peso in pesos], repeatRows=1)
     estilo = [
-        ("BACKGROUND", (0, 0), (-1, 0), primaria),
+        ("BACKGROUND", (0, 0), (-1, 0), estilos.primaria),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LINEBELOW", (0, 1), (-1, -1), 0.25, colors.HexColor("#DCE2E8")),
         ("TOPPADDING", (0, 0), (-1, -1), 3),
@@ -293,27 +270,102 @@ def gerar_pdf(relatorio):
     if not relatorio.linhas:
         estilo.append(("SPAN", (0, 1), (-1, 1)))
     tabela.setStyle(TableStyle(estilo))
-    historia.append(tabela)
-    if relatorio.total_registros and relatorio.total_registros > len(relatorio.linhas):
-        historia.append(Spacer(1, 3 * mm))
-        historia.append(
-            Paragraph(
-                f"Mostrando {len(relatorio.linhas)} de {relatorio.total_registros} registros. "
-                "Refine os filtros ou use o Excel para ver todos.",
-                info,
+    return tabela
+
+
+def gerar_pdf_secoes(titulo, secoes, usuario=None, subtitulo="", dados=None, paisagem=False, filtros=None):
+    """PDF com cabeçalho (logo, título), bloco opcional de dados [(rótulo, valor)] e várias tabelas.
+
+    secoes: [(título da seção ou "", Relatorio)]
+    """
+    empresa = _empresa()
+    tamanho = landscape(A4) if paisagem else A4
+    margem = 14 * mm
+    largura_util = tamanho[0] - 2 * margem
+    buffer = BytesIO()
+    nome_empresa = (empresa.trade_name or empresa.legal_name) if empresa else "ERP Vity ADV"
+    documento = SimpleDocTemplate(
+        buffer, pagesize=tamanho, leftMargin=margem, rightMargin=margem, topMargin=14 * mm, bottomMargin=16 * mm,
+        title=titulo, author=nome_empresa,
+    )
+    estilos = _Estilos(colors.HexColor(empresa.primary_color if empresa and empresa.primary_color else "#0B7A83"))
+
+    historia = []
+    topo = [Paragraph(escape(titulo), estilos.titulo)]
+    detalhes = f"{escape(nome_empresa)} · gerado em {timezone.localtime():%d/%m/%Y %H:%M}"
+    if usuario:
+        detalhes += f" por {escape(usuario.get_full_name() or usuario.get_username())}"
+    if subtitulo:
+        detalhes += f" · {escape(subtitulo)}"
+    topo.append(Paragraph(detalhes, estilos.info))
+    if filtros:
+        topo.append(Paragraph("Filtros: " + escape(" · ".join(filtros)), estilos.info))
+    if empresa and empresa.has_logo:
+        try:
+            logo = Image(BytesIO(bytes(empresa.logo_data)), width=30 * mm, height=14 * mm, kind="proportional")
+            cabeca = Table([[topo, logo]], colWidths=[largura_util - 34 * mm, 34 * mm])
+            cabeca.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("ALIGN", (1, 0), (1, 0), "RIGHT"), ("LEFTPADDING", (0, 0), (-1, -1), 0)]))
+            historia.append(cabeca)
+        except Exception:
+            historia.extend(topo)
+    else:
+        historia.extend(topo)
+    historia.append(Spacer(1, 5 * mm))
+
+    if dados:
+        linhas = [
+            [Paragraph(escape(rotulo), estilos.rotulo), Paragraph(escape(_texto(valor) or "—").replace("\n", "<br/>"), estilos.celula)]
+            for rotulo, valor in dados
+        ]
+        bloco = Table(linhas, colWidths=[42 * mm, largura_util - 42 * mm])
+        bloco.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#F1F4F7")),
+            ("BOX", (0, 0), (-1, -1), 0.4, colors.HexColor("#DCE2E8")),
+            ("INNERGRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#DCE2E8")),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("TOPPADDING", (0, 0), (-1, -1), 4),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ]))
+        historia.extend([bloco, Spacer(1, 4 * mm)])
+
+    for titulo_secao, relatorio in secoes:
+        if titulo_secao:
+            total = relatorio.total_registros if relatorio.total_registros is not None else len(relatorio.linhas)
+            historia.append(Paragraph(f"{escape(titulo_secao)} <font size=8 color='#667085'>({total})</font>", estilos.secao))
+        historia.append(_tabela(relatorio, largura_util, estilos, vazio="Nenhum registro." if titulo_secao else "Nenhum registro encontrado com estes filtros."))
+        if relatorio.total_registros and relatorio.total_registros > len(relatorio.linhas):
+            historia.append(Spacer(1, 2 * mm))
+            historia.append(
+                Paragraph(
+                    f"Mostrando {len(relatorio.linhas)} de {relatorio.total_registros} registros."
+                    + ("" if titulo_secao else " Refine os filtros ou use o Excel para ver todos."),
+                    estilos.info,
+                )
             )
-        )
+        historia.append(Spacer(1, 3 * mm))
 
     def rodape(canvas, doc):
         canvas.saveState()
         canvas.setFont("Helvetica", 7.5)
         canvas.setFillColor(colors.HexColor("#667085"))
-        canvas.drawString(margem, 9 * mm, relatorio.titulo[:90])
+        canvas.drawString(margem, 9 * mm, titulo[:90])
         canvas.drawRightString(tamanho[0] - margem, 9 * mm, f"Página {doc.page}")
         canvas.restoreState()
 
     documento.build(historia, onFirstPage=rodape, onLaterPages=rodape)
     return buffer.getvalue()
+
+
+def gerar_pdf(relatorio):
+    total = relatorio.total_registros or len(relatorio.linhas)
+    return gerar_pdf_secoes(
+        relatorio.titulo,
+        [("", relatorio)],
+        usuario=relatorio.usuario,
+        subtitulo=f"{total} registro{'s' if total != 1 else ''}",
+        paisagem=len(relatorio.colunas) > 5,
+        filtros=relatorio.filtros,
+    )
 
 
 def resposta_relatorio(relatorio, formato):

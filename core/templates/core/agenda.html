@@ -8,6 +8,8 @@
             <p>{{ total }} compromisso{{ total|pluralize }} no período: audiências, prazos e tarefas.</p>
         </div>
         <div class="page-heading-actions">
+            {% url 'agenda-relatorio' formato='xlsx' as rel_xlsx %}{% url 'agenda-relatorio' formato='pdf' as rel_pdf %}
+            {% include "core/_relatorio_botoes.html" with url_xlsx=rel_xlsx url_pdf=rel_pdf consulta=consulta %}
             {% for rotulo, url in links_novos %}<a class="button button-secondary" href="{{ url }}"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg> {{ rotulo }}</a>{% endfor %}
         </div>
     </header>

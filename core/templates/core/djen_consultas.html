@@ -7,7 +7,11 @@
             <h1>Processos encontrados no DJEN</h1>
             <p>Todas as consultas salvas pelas buscas de OAB. Clique no número para ver as publicações sem sair do ERP.</p>
         </div>
-        <div class="page-heading-actions"><a class="button button-secondary" href="{% url 'record-list' module='advogados' %}">Advogados</a></div>
+        <div class="page-heading-actions">
+            {% url 'djen-relatorio' formato='xlsx' as rel_xlsx %}{% url 'djen-relatorio' formato='pdf' as rel_pdf %}
+            {% include "core/_relatorio_botoes.html" with url_xlsx=rel_xlsx url_pdf=rel_pdf consulta=consulta %}
+            <a class="button button-secondary" href="{% url 'record-list' module='advogados' %}">Advogados</a>
+        </div>
     </header>
 
     <form class="search-bar" method="get" role="search">

@@ -156,18 +156,7 @@ def encontrado_consulta(request, pk):
 def djen_consultas(request):
     """Todos os processos já encontrados no DJEN, com busca por número, parte ou tribunal."""
     _require(request, "juridico.view_advogado")
-    busca = (request.GET.get("q") or "").strip()[:100]
-    situacao = request.GET.get("situacao", "")
-    itens = ProcessoEncontrado.objects.prefetch_related("advogados").select_related("processo")
-    if busca:
-        from django.db.models import Q
-
-        itens = itens.filter(
-            Q(numero_cnj__icontains=busca) | Q(polo_ativo__icontains=busca) | Q(polo_passivo__icontains=busca)
-            | Q(tribunal__icontains=busca) | Q(classe__icontains=busca)
-        )
-    if situacao in ProcessoEncontrado.Situacao.values:
-        itens = itens.filter(situacao=situacao)
+    itens, busca, situacao = _filtrar_encontrados(request)
     from django.core.paginator import Paginator
 
     page_obj = Paginator(itens, 30).get_page(request.GET.get("page"))
@@ -181,6 +170,7 @@ def djen_consultas(request):
             "busca": busca,
             "situacao": situacao,
             "situacoes": ProcessoEncontrado.Situacao.choices,
+            "consulta": _consulta(request),
         },
     )
 
@@ -200,3 +190,57 @@ def encontrado_situacao(request, pk):
     if voltar.isdigit():
         return redirect("advogado-detalhe", pk=int(voltar))
     return redirect("record-list", module="advogados")
+
+
+def _consulta(request):
+    params = request.GET.copy()
+    params.pop("page", None)
+    return params.urlencode()
+
+
+def _filtrar_encontrados(request):
+    from django.db.models import Q
+
+    busca = (request.GET.get("q") or "").strip()[:100]
+    situacao = request.GET.get("situacao", "")
+    itens = ProcessoEncontrado.objects.prefetch_related("advogados").select_related("processo")
+    if busca:
+        itens = itens.filter(
+            Q(numero_cnj__icontains=busca) | Q(polo_ativo__icontains=busca) | Q(polo_passivo__icontains=busca)
+            | Q(tribunal__icontains=busca) | Q(classe__icontains=busca)
+        )
+    if situacao in ProcessoEncontrado.Situacao.values:
+        itens = itens.filter(situacao=situacao)
+    else:
+        situacao = ""
+    return itens, busca, situacao
+
+
+@login_required
+def djen_relatorio(request, formato):
+    from .relatorios import Relatorio, limite_de_linhas, resposta_relatorio
+
+    _require(request, "juridico.view_advogado")
+    itens, busca, situacao = _filtrar_encontrados(request)
+    total = itens.count()
+    linhas = [
+        [
+            item.numero_cnj, item.tribunal, item.classe, item.polo_ativo, item.polo_passivo,
+            ", ".join(adv.nome for adv in item.advogados.all()), item.get_situacao_display(),
+            item.ultima_publicacao, item.total_publicacoes,
+        ]
+        for item in itens[: limite_de_linhas(formato)]
+    ]
+    filtros = []
+    if situacao:
+        filtros.append(f"Situação: {ProcessoEncontrado.Situacao(situacao).label}")
+    if busca:
+        filtros.append(f"Busca: {busca}")
+    relatorio = Relatorio(
+        titulo="Processos encontrados no DJEN",
+        colunas=[("Número CNJ", "text"), ("Tribunal", "text"), ("Classe", "text"), ("Polo ativo", "text"),
+                 ("Polo passivo", "text"), ("Advogados", "text"), ("Situação", "text"),
+                 ("Última publicação", "date"), ("Publicações", "number")],
+        linhas=linhas, filtros=filtros, usuario=request.user, total_registros=total,
+    )
+    return resposta_relatorio(relatorio, formato)
