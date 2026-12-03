@@ -15,6 +15,7 @@ from django.views.decorators.http import require_POST
 from financeiro.models import ContaPagar
 
 from .forms import RegistrarPagamentoForm
+from .relatorios import Relatorio, limite_de_linhas, resposta_relatorio
 
 FILTROS = (
     ("abertas", "Em aberto"),
@@ -47,26 +48,8 @@ def _primeiro_dia_do_mes(data):
     return data.replace(day=1)
 
 
-@login_required
-def contas_pagar(request):
-    _require(request, "financeiro.view_contapagar")
-    hoje = timezone.localdate()
-    semana = hoje + timedelta(days=7)
-    inicio_mes = _primeiro_dia_do_mes(hoje)
-    todas = ContaPagar.objects.all()
-    abertas = todas.filter(status=ContaPagar.Status.A_PAGAR)
-
-    kpis = {
-        "abertas": _resumo(abertas),
-        "atrasadas": _resumo(abertas.filter(data_vencimento__lt=hoje)),
-        "semana": _resumo(abertas.filter(data_vencimento__gte=hoje, data_vencimento__lte=semana)),
-        "pagas_mes": _resumo(
-            todas.filter(status=ContaPagar.Status.PAGO, data_pagamento__gte=inicio_mes, data_pagamento__lte=hoje)
-            .annotate(efetivo=Coalesce("valor_pago", "valor")),
-            campo="efetivo",
-        ),
-    }
-
+def _filtrar_contas(request, todas, abertas, hoje, semana):
+    """Filtros da tela de contas a pagar (usados também no relatório)."""
     filtro = request.GET.get("f") or "abertas"
     if filtro == "atrasadas":
         queryset = abertas.filter(data_vencimento__lt=hoje)
@@ -108,6 +91,33 @@ def contas_pagar(request):
             | Q(processo__numero_cnj__icontains=busca)
             | Q(observacoes__icontains=busca)
         )
+    return {"queryset": queryset, "filtro": filtro, "categoria": categoria, "mes": mes, "busca": busca}
+
+
+@login_required
+def contas_pagar(request):
+    _require(request, "financeiro.view_contapagar")
+    hoje = timezone.localdate()
+    semana = hoje + timedelta(days=7)
+    inicio_mes = _primeiro_dia_do_mes(hoje)
+    todas = ContaPagar.objects.all()
+    abertas = todas.filter(status=ContaPagar.Status.A_PAGAR)
+
+    kpis = {
+        "abertas": _resumo(abertas),
+        "atrasadas": _resumo(abertas.filter(data_vencimento__lt=hoje)),
+        "semana": _resumo(abertas.filter(data_vencimento__gte=hoje, data_vencimento__lte=semana)),
+        "pagas_mes": _resumo(
+            todas.filter(status=ContaPagar.Status.PAGO, data_pagamento__gte=inicio_mes, data_pagamento__lte=hoje)
+            .annotate(efetivo=Coalesce("valor_pago", "valor")),
+            campo="efetivo",
+        ),
+    }
+
+    filtrado = _filtrar_contas(request, todas, abertas, hoje, semana)
+    queryset, filtro, categoria, mes, busca = (
+        filtrado["queryset"], filtrado["filtro"], filtrado["categoria"], filtrado["mes"], filtrado["busca"]
+    )
 
     queryset = queryset.select_related("cliente", "processo")
     total_filtrado = queryset.annotate(efetivo=Coalesce("valor_pago", "valor")).aggregate(
@@ -188,3 +198,46 @@ def estornar_pagamento(request, pk):
         conta.save(update_fields=["status", "data_pagamento", "valor_pago", "atualizado_em"])
         messages.success(request, f"Pagamento de “{conta.descricao}” desfeito. A conta voltou para em aberto.")
     return _voltar(request)
+
+
+@login_required
+def contas_pagar_relatorio(request, formato):
+    _require(request, "financeiro.view_contapagar")
+    hoje = timezone.localdate()
+    todas = ContaPagar.objects.all()
+    abertas = todas.filter(status=ContaPagar.Status.A_PAGAR)
+    filtrado = _filtrar_contas(request, todas, abertas, hoje, hoje + timedelta(days=7))
+    queryset = filtrado["queryset"].select_related("cliente", "processo")
+    total = queryset.count()
+    linhas = [
+        [
+            conta.data_vencimento,
+            conta.descricao,
+            conta.favorecido,
+            conta.get_categoria_display(),
+            conta.cliente.nome if conta.cliente_id else "",
+            conta.processo.numero_cnj if conta.processo_id else "",
+            conta.get_status_display(),
+            conta.data_pagamento,
+            conta.valor,
+            conta.valor_efetivo if conta.status == ContaPagar.Status.PAGO else None,
+        ]
+        for conta in queryset[: limite_de_linhas(formato)]
+    ]
+    filtros = [f"Situação: {dict(FILTROS)[filtrado['filtro']]}"]
+    if filtrado["categoria"]:
+        filtros.append(f"Categoria: {ContaPagar.Categoria(filtrado['categoria']).label}")
+    if filtrado["mes"]:
+        filtros.append(f"Mês: {filtrado['mes'][5:]}/{filtrado['mes'][:4]}")
+    if filtrado["busca"]:
+        filtros.append(f"Busca: {filtrado['busca']}")
+    relatorio = Relatorio(
+        titulo="Contas a pagar",
+        colunas=[
+            ("Vencimento", "date"), ("Descrição", "text"), ("Favorecido", "text"), ("Categoria", "text"),
+            ("Cliente", "text"), ("Processo", "text"), ("Status", "text"), ("Pago em", "date"),
+            ("Valor", "currency"), ("Valor pago", "currency"),
+        ],
+        linhas=linhas, filtros=filtros, usuario=request.user, total_registros=total,
+    )
+    return resposta_relatorio(relatorio, formato)

@@ -76,6 +76,7 @@ from .forms import (
     TimesheetForm,
 )
 from .models import ArtigoAjuda, CompanyProfile
+from .relatorios import Relatorio, limite_de_linhas, resposta_relatorio
 
 
 SECTION_LABELS = {
@@ -852,11 +853,15 @@ def _get_columns(module, objects):
     return rows
 
 
-@login_required
-def record_list(request, module):
-    config = _get_module(module)
-    _require_permission(request, f"{config['app']}.view_{config['model']._meta.model_name}")
+PUBLICATION_STATUS = {
+    "pendentes": ("Não tratadas", {"processada": False, "descartada": False}),
+    "tratadas": ("Tratadas", {"processada": True}),
+    "descartadas": ("Descartadas", {"descartada": True}),
+}
 
+
+def _filtered_queryset(request, module, config):
+    """Registros da listagem com a busca e os filtros da tela (usado também nos relatórios)."""
     queryset = config["model"].objects.all()
     if config["select_related"]:
         queryset = queryset.select_related(*config["select_related"])
@@ -867,6 +872,62 @@ def record_list(request, module):
         for field in config["search"]:
             query |= Q(**{f"{field}__icontains": search})
         queryset = queryset.filter(query)
+
+    status_filter = request.GET.get("status", "")
+    if module == "publicacoes" and status_filter in PUBLICATION_STATUS:
+        queryset = queryset.filter(**PUBLICATION_STATUS[status_filter][1])
+    else:
+        status_filter = ""
+    return queryset, search, status_filter
+
+
+def _report_query(request):
+    params = request.GET.copy()
+    params.pop("page", None)
+    return params.urlencode()
+
+
+@login_required
+def record_report(request, module, formato):
+    """Relatório da listagem (Excel ou PDF) com a mesma busca e os mesmos filtros da tela."""
+    config = _get_module(module)
+    _require_permission(request, f"{config['app']}.view_{config['model']._meta.model_name}")
+    queryset, search, status_filter = _filtered_queryset(request, module, config)
+    total = queryset.count()
+    objetos = list(queryset[: limite_de_linhas(formato)])
+    colunas = []
+    for _field, label, kind in config["columns"]:
+        if kind in ("currency", "number", "date", "datetime"):
+            colunas.append((label, kind))
+        else:
+            colunas.append((label, "text"))
+    linhas = []
+    for row in _get_columns(config, objetos):
+        linha = []
+        for cell, (_label, kind) in zip(row["cells"], colunas):
+            valor = cell["value"]
+            if kind == "text" and valor is not None and not isinstance(valor, str):
+                valor = str(valor)
+            linha.append(valor)
+        linhas.append(linha)
+    filtros = []
+    if search:
+        filtros.append(f"Busca: {search}")
+    if status_filter:
+        filtros.append(f"Situação: {PUBLICATION_STATUS[status_filter][0]}")
+    relatorio = Relatorio(
+        titulo=config["title"], colunas=colunas, linhas=linhas, filtros=filtros,
+        usuario=request.user, total_registros=total,
+    )
+    return resposta_relatorio(relatorio, formato)
+
+
+@login_required
+def record_list(request, module):
+    config = _get_module(module)
+    _require_permission(request, f"{config['app']}.view_{config['model']._meta.model_name}")
+
+    queryset, search, status_filter = _filtered_queryset(request, module, config)
 
     page_obj = Paginator(queryset, 20).get_page(request.GET.get("page"))
     model_name = config["model"]._meta.model_name
@@ -924,15 +985,6 @@ def record_list(request, module):
                 descartada=True, tratada_em__date=hoje
             ).count(),
         }
-        status_filter = request.GET.get("status")
-        if status_filter == "pendentes":
-            queryset = queryset.filter(processada=False, descartada=False)
-        elif status_filter == "tratadas":
-            queryset = queryset.filter(processada=True)
-        elif status_filter == "descartadas":
-            queryset = queryset.filter(descartada=True)
-        page_obj = Paginator(queryset, 20).get_page(request.GET.get("page"))
-        rows = _get_columns(config, page_obj.object_list)
     return render(
         request,
         "core/record_list.html",
@@ -943,7 +995,8 @@ def record_list(request, module):
             "section": config.get("section") or SECTION_LABELS.get(config["app"], config["app"]),
             "new_label": _gendered(config, "Novo", "Nova"),
             "publication_kpis": publication_kpis,
-            "status_filter": request.GET.get("status", ""),
+            "status_filter": status_filter,
+            "report_query": _report_query(request),
             "columns": [column[1] for column in config["columns"]],
             "rows": rows,
             "page_obj": page_obj,

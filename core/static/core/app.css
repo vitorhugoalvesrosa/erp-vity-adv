@@ -6448,3 +6448,33 @@ body:has(.wa-composer, .wa-window-closed) .vity-window {
 .filter-bar .form-select {
     flex: 0 1 240px;
 }
+
+/* ---------- Relatórios ---------- */
+
+.report-actions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.report-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.button.button-small {
+    min-height: 32px;
+    padding: 0 10px;
+    font-size: 13px;
+}
+
+@media print {
+    .report-actions {
+        display: none;
+    }
+}

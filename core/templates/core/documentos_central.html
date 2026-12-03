@@ -8,6 +8,8 @@
             <p>{{ page_obj.paginator.count }} documento{{ page_obj.paginator.count|pluralize }}{% if busca %} para “{{ busca }}”{% endif %}</p>
         </div>
         <div class="page-heading-actions">
+            {% url 'documentos-relatorio' formato='xlsx' as rel_xlsx %}{% url 'documentos-relatorio' formato='pdf' as rel_pdf %}
+            {% include "core/_relatorio_botoes.html" with url_xlsx=rel_xlsx url_pdf=rel_pdf consulta=consulta %}
             <a class="button button-secondary" href="{% url 'record-list' module='contas' %}">Clientes</a>
         </div>
     </header>

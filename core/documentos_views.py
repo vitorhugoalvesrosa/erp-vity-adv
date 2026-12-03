@@ -24,6 +24,7 @@ from juridico.models import ModeloDocumento
 
 from .anexos_views import AnexoDadosForm
 from .models import CompanyProfile
+from .relatorios import Relatorio, limite_de_linhas, resposta_relatorio
 
 TIPOS = {
     "pdf": "application/pdf",
@@ -193,6 +194,45 @@ def documentos_central(request):
             "can_change_anexo": request.user.has_perm("crm.change_anexocliente"),
         },
     )
+
+
+@login_required
+def documentos_relatorio(request, formato):
+    _require(request, "crm.view_anexocliente")
+    hoje = timezone.localdate()
+    base = AnexoCliente.objects.defer("conteudo").select_related("conta", "processo")
+    filtros = filtrar_documentos(request.GET, base, hoje)
+    queryset = filtros["queryset"]
+    total = queryset.count()
+    linhas = [
+        [
+            anexo.conta.nome,
+            anexo.conta.documento,
+            anexo.get_categoria_display(),
+            anexo.descricao or anexo.nome_arquivo,
+            anexo.processo.numero_cnj if anexo.processo_id else "",
+            anexo.validade,
+            {"vencido": "Vencido", "a_vencer": "Vence em até 30 dias", "valido": "Válido"}.get(anexo.situacao_validade, ""),
+            anexo.enviado_em,
+        ]
+        for anexo in queryset[: limite_de_linhas(formato)]
+    ]
+    aplicados = []
+    if filtros["busca"]:
+        aplicados.append(f"Busca: {filtros['busca']}")
+    if filtros["categoria"]:
+        aplicados.append(f"Tipo: {AnexoCliente.Categoria(filtros['categoria']).label}")
+    if filtros["situacao"]:
+        aplicados.append(f"Validade: {SITUACOES[filtros['situacao']]}")
+    relatorio = Relatorio(
+        titulo="Documentos dos clientes",
+        colunas=[
+            ("Cliente", "text"), ("CPF/CNPJ", "text"), ("Tipo", "text"), ("Documento", "text"), ("Processo", "text"),
+            ("Válido até", "date"), ("Situação", "text"), ("Enviado em", "datetime"),
+        ],
+        linhas=linhas, filtros=aplicados, usuario=request.user, total_registros=total,
+    )
+    return resposta_relatorio(relatorio, formato)
 
 
 def filtrar_documentos(params, queryset, hoje):
