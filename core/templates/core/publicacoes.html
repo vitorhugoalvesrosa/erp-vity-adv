@@ -101,7 +101,7 @@
                         {% if pub.situacao == "nao_tratada" and can_change %}
                             <div class="pub-suggest">
                                 {% if pub.total_prazos %}<span class="badge badge-success"><svg class="icon icon-xs" aria-hidden="true"><use href="#icon-check"></use></svg> {{ pub.total_prazos }} prazo{{ pub.total_prazos|pluralize }} criado{{ pub.total_prazos|pluralize }}</span>{% endif %}
-                                {% if pub.prazo_ia_dias and pub.processo and can_add_prazo %}
+                                {% if pub.prazo_ia_dias and can_add_prazo %}
                                     <span class="muted">Tratamento sugerido:</span>
                                     <form method="post" action="{% url 'publicacao-tratar' pk=pub.pk %}">
                                         {% csrf_token %}
