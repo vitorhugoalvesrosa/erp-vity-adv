@@ -203,6 +203,9 @@ class Prazo(models.Model):
         Processo,
         on_delete=models.CASCADE,
         related_name="prazos",
+        null=True,
+        blank=True,
+        help_text="Opcional: o prazo de uma publicação pode ser criado antes de o processo ser cadastrado.",
     )
     titulo = models.CharField("Título", max_length=255)
     responsavel = models.ForeignKey(
@@ -433,6 +436,11 @@ class Publicacao(models.Model):
         if self.descartada:
             return "descartada"
         return "nao_tratada"
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        if self.processo_id:
+            vincular_tratamentos(Publicacao.objects.filter(pk=self.pk), self.processo_id)
 
     def marcar(self, acao):
         """acao: 'concluir' (tratada), 'descartar' ou 'reabrir' (volta para não tratada)."""
@@ -926,3 +934,9 @@ class DocumentoAssinatura(models.Model):
     def pdf_atual(self):
         """Versão mais recente: a assinada (Autentique ou ICP), senão a original."""
         return bytes(self.arquivo_assinado) if self.arquivo_assinado else bytes(self.arquivo)
+
+
+def vincular_tratamentos(publicacoes, processo_id):
+    """Prazos e tarefas criados sem processo passam para o processo quando a publicação é vinculada."""
+    Prazo.objects.filter(processo__isnull=True, publicacao__in=publicacoes).update(processo_id=processo_id)
+    Tarefa.objects.filter(processo__isnull=True, publicacao__in=publicacoes).update(processo_id=processo_id)
