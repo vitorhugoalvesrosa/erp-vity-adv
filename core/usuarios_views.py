@@ -9,6 +9,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from core.models import TrocaSenhaObrigatoria
+from core.relatorios import Relatorio, resposta_relatorio
 from core.troca_senha import redefinir_com_senha_provisoria
 
 
@@ -17,8 +18,8 @@ def _somente_admin(request):
         raise PermissionDenied
 
 
-def _pagina(request, resultado=None):
-    usuarios = (
+def _usuarios():
+    return (
         get_user_model()
         .objects.annotate(
             troca_pendente=Exists(TrocaSenhaObrigatoria.objects.filter(user=OuterRef("pk")))
@@ -26,6 +27,10 @@ def _pagina(request, resultado=None):
         .prefetch_related("groups")
         .order_by("-is_active", "first_name", "username")
     )
+
+
+def _pagina(request, resultado=None):
+    usuarios = _usuarios()
     return render(
         request,
         "core/usuarios.html",
@@ -43,6 +48,30 @@ def _pagina(request, resultado=None):
 def usuarios(request):
     _somente_admin(request)
     return _pagina(request)
+
+
+@never_cache
+@login_required
+def usuarios_relatorio(request, formato):
+    _somente_admin(request)
+    relatorio = Relatorio(
+        titulo="Usuários",
+        colunas=[
+            ("Nome", "text"), ("Usuário", "text"), ("E-mail", "text"), ("Perfil", "text"),
+            ("Último acesso", "datetime"), ("Situação", "text"),
+        ],
+        linhas=[
+            [
+                u.get_full_name(), u.username, u.email,
+                "Administrador" if u.is_superuser else ", ".join(g.name for g in u.groups.all()),
+                u.last_login,
+                "Inativo" if not u.is_active else "Aguardando nova senha" if u.troca_pendente else "Ativo",
+            ]
+            for u in _usuarios()
+        ],
+        usuario=request.user,
+    )
+    return resposta_relatorio(relatorio, formato)
 
 
 @never_cache
