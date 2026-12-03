@@ -5,6 +5,7 @@ from . import (
     agenda_views,
     anexos_views,
     assinaturas_views,
+    cep_views,
     cobrancas_views,
     ai_views,
     controle_financeiro_views,
@@ -58,6 +59,7 @@ urlpatterns = [
     path("app/processos/<int:pk>/ia/", ai_views.processo_ai, name="processo-ai"),
     path("app/processos/<int:pk>/datajud/", juridico_views.processo_datajud, name="processo-datajud"),
     path("identidade/logo/", views.company_logo, name="company-logo"),
+    path("cep/<str:cep>/", cep_views.cep_consulta, name="cep-consulta"),
     path(
         "app/orcamentos/<int:proposal_id>/gerar-pedido/",
         views.generate_sale_order,

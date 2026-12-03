@@ -6,6 +6,7 @@ from django import forms
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.utils import timezone
 
+from core.cep import atributos_campo_cep, formatar_cep
 from core.models import A1Certificate, AIConfiguration, CompanyProfile, IntegracaoAPI, SMTPConfiguration
 from core.secure_storage import encrypt_bytes, encrypt_text, validate_encryption_key
 from financeiro.models import ConfiguracaoCobranca
@@ -201,10 +202,26 @@ class CompanyDataForm(forms.ModelForm):
             "email",
         )
         widgets = {
-            "postal_code": forms.TextInput(attrs={"inputmode": "numeric", "autocomplete": "postal-code"}),
             "phone": forms.TextInput(attrs={"inputmode": "tel", "autocomplete": "tel"}),
             "state": forms.TextInput(attrs={"maxlength": 2, "style": "text-transform: uppercase"}),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["postal_code"].widget.attrs.update(
+            atributos_campo_cep(
+                {
+                    "logradouro": "id_street",
+                    "bairro": "id_neighborhood",
+                    "cidade": "id_city",
+                    "uf": "id_state",
+                },
+                foco="id_street_number",
+            )
+        )
+
+    def clean_postal_code(self):
+        return formatar_cep(self.cleaned_data.get("postal_code"))
 
     def clean_cnpj(self):
         return re.sub(r"[\s./-]", "", self.cleaned_data["cnpj"]).upper()

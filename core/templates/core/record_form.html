@@ -53,29 +53,7 @@
                     tipo.addEventListener("change", atualizar);
                     atualizar();
                 }
-                // CEP → endereço (ViaCEP). Só preenche campos vazios; nada é apagado.
-                const cep = document.getElementById("id_cep");
-                if (!cep) return;
-                cep.addEventListener("blur", async () => {
-                    const digitos = cep.value.replace(/\D/g, "");
-                    if (digitos.length !== 8) return;
-                    cep.value = `${digitos.slice(0, 5)}-${digitos.slice(5)}`;
-                    try {
-                        const resposta = await fetch(`https://viacep.com.br/ws/${digitos}/json/`);
-                        const dados = await resposta.json();
-                        if (dados.erro) return;
-                        const preencher = (id, valor) => {
-                            const campo = document.getElementById(id);
-                            if (campo && !campo.value && valor) campo.value = valor;
-                        };
-                        preencher("id_endereco", dados.logradouro ? `${dados.logradouro}, ` : "");
-                        preencher("id_bairro", dados.bairro);
-                        preencher("id_cidade", dados.localidade);
-                        preencher("id_uf", dados.uf);
-                        const endereco = document.getElementById("id_endereco");
-                        if (endereco && endereco.value.endsWith(", ")) endereco.focus();
-                    } catch (erro) {}
-                });
+                // CEP → endereço: feito pelo core/cep.js (campo com data-cep-url).
             })();
         </script>
     {% endif %}

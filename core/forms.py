@@ -34,6 +34,7 @@ from juridico.models import (
 )
 from produtos.models import Produto
 
+from .cep import atributos_campo_cep, formatar_cep
 from .models import ArtigoAjuda
 
 
@@ -126,7 +127,14 @@ class ContaForm(ERPModelForm):
             self.fields[nome].widget.attrs["list"] = "opcoes-estado-civil"
         for nome in ("nacionalidade", "representante_nacionalidade"):
             self.fields[nome].widget.attrs["list"] = "opcoes-nacionalidade"
-        self.fields["cep"].widget.attrs.update({"inputmode": "numeric", "autocomplete": "postal-code"})
+        self.fields["cep"].widget.attrs.update(
+            atributos_campo_cep(
+                {"logradouro": "id_endereco", "bairro": "id_bairro", "cidade": "id_cidade", "uf": "id_uf"},
+                foco="id_endereco",
+            )
+        )
+        # O endereço do cliente guarda rua, número e complemento juntos: deixa a vírgula para o número.
+        self.fields["endereco"].widget.attrs["data-cep-sufixo"] = ", "
         for nome in CAMPOS_PF:
             self.fields[nome].widget.attrs["data-pessoa"] = "pf"
         for nome in CAMPOS_PJ:
@@ -146,6 +154,8 @@ class ContaForm(ERPModelForm):
             self.add_error("representante_cpf", "CPF precisa ter 11 dígitos.")
         if cleaned.get("uf"):
             cleaned["uf"] = cleaned["uf"].upper()
+        if cleaned.get("cep"):
+            cleaned["cep"] = formatar_cep(cleaned["cep"])
         return cleaned
 
 

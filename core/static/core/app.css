@@ -1182,6 +1182,18 @@ input[type="checkbox"] {
     font-size: 12px;
 }
 
+.cep-status:empty {
+    display: none;
+}
+
+.cep-status[data-tipo="ok"] {
+    color: var(--success);
+}
+
+.cep-status[data-tipo="erro"] {
+    color: var(--danger);
+}
+
 .form-checkbox-row {
     display: flex;
     align-items: center;
