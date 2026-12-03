@@ -27,6 +27,7 @@ from .ai import (
 )
 from .configuration_forms import AIConfigurationForm
 from .models import AIConfiguration, AIUsageLog
+from .publicacoes_views import providencias_da_publicacao
 from .secure_storage import decrypt_text
 
 ASSISTANT_SESSION_KEY = "ai_assistant_history"
@@ -170,6 +171,7 @@ def publicacao_ai(request, pk):
             "ai_enabled": feature_enabled(AIUsageLog.Feature.PUBLICATION),
             "can_create_task": request.user.has_perm("juridico.add_tarefa"),
             "can_change": request.user.has_perm("juridico.change_publicacao"),
+            "providencias": providencias_da_publicacao(publicacao),
         },
     )
 

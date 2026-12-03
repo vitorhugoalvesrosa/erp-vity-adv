@@ -194,6 +194,10 @@ class Prazo(models.Model):
     data_vencimento = models.DateField("Vencimento")
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.ABERTO)
     observacoes = models.TextField("Observações", blank=True)
+    publicacao = models.ForeignKey(
+        "Publicacao", on_delete=models.SET_NULL, null=True, blank=True, related_name="prazos",
+        verbose_name="Publicação de origem", editable=False,
+    )
     criado_em = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -243,6 +247,10 @@ class Tarefa(models.Model):
     coluna = models.ForeignKey(
         "ColunaKanban", on_delete=models.SET_NULL, null=True, blank=True, related_name="tarefas",
         verbose_name="Coluna no quadro", help_text="Em branco, a tarefa fica na primeira coluna do seu status.",
+    )
+    publicacao = models.ForeignKey(
+        "Publicacao", on_delete=models.SET_NULL, null=True, blank=True, related_name="tarefas",
+        verbose_name="Publicação de origem", editable=False,
     )
     concluida_em = models.DateTimeField(null=True, blank=True)
     criada_em = models.DateTimeField(auto_now_add=True)

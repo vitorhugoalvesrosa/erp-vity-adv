@@ -122,6 +122,7 @@ def criar_tarefa_sugerida(publicacao, responsavel):
         )
     return Tarefa.objects.create(
         processo=publicacao.processo,
+        publicacao=publicacao,
         titulo=(publicacao.providencia_ia or f"Tratar publicação: {publicacao.titulo}")[:255],
         descricao=descricao,
         responsavel=responsavel,

@@ -110,6 +110,7 @@
                                         {% endif %}
                                         {% if active_module == "publicacoes" %}
                                             <a class="text-link" href="{% url 'publicacao-ai' pk=row.object.pk %}"><svg class="icon" aria-hidden="true"><use href="#icon-spark"></use></svg> {% if row.object.analisada_em %}Ver análise{% else %}Analisar{% endif %}</a>
+                                            {% if perms.juridico.add_tarefa %}<a class="text-link" href="{% url 'publicacao-providencia' pk=row.object.pk %}?tipo=tarefa">Nova tarefa</a>{% endif %}
                                         {% endif %}
                                         {% if active_module == "atendimentos" and row.object.status != "convertido" and perms.juridico.add_processo %}
                                             <a class="text-link" href="{% url 'atendimento-converter' pk=row.object.pk %}">Converter em processo</a>

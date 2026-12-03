@@ -6295,3 +6295,18 @@ body:has(.wa-composer, .wa-window-closed) .vity-window {
 .import-table tr.is-error td {
     background: var(--danger-soft);
 }
+
+/* ---------- Providências da publicação ---------- */
+
+.providencias-panel {
+    margin-top: 16px;
+}
+
+.providencias-panel .panel-header {
+    flex-wrap: wrap;
+}
+
+.publication-text-compact {
+    max-height: 60vh;
+    font-size: 14px;
+}

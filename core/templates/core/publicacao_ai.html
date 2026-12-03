@@ -95,4 +95,38 @@
             </div>
         </aside>
     </div>
+
+    <section class="panel providencias-panel" id="providencias">
+        <div class="panel-header">
+            <div>
+                <h2>Providências</h2>
+                <p>Tarefas e prazos abertos a partir desta publicação{% if publicacao.processo %}, vinculados ao processo {{ publicacao.processo.numero_cnj }}{% endif %}.</p>
+            </div>
+            <div class="page-heading-actions">
+                {% if can_create_task %}<a class="button" href="{% url 'publicacao-providencia' pk=publicacao.pk %}?tipo=tarefa"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg> Nova tarefa</a>{% endif %}
+                {% if perms.juridico.add_prazo %}<a class="button button-secondary" href="{% url 'publicacao-providencia' pk=publicacao.pk %}?tipo=prazo"><svg class="icon" aria-hidden="true"><use href="#icon-calendar"></use></svg> Novo prazo</a>{% endif %}
+            </div>
+        </div>
+        <ul class="doc-list">
+            {% for item in providencias %}
+                <li class="doc-item">
+                    <span class="doc-info">
+                        <strong>{% if item.tipo == "tarefa" %}Tarefa{% else %}Prazo{% endif %}: {{ item.titulo }}</strong>
+                        <small class="muted">
+                            {{ item.responsavel.get_full_name|default:item.responsavel.username }}
+                            {% if item.tipo == "tarefa" %}{% if item.vencimento %} · vence {{ item.vencimento|date:"d/m/Y" }}{% endif %} · {{ item.get_prioridade_display }}
+                            {% else %} · vence {{ item.data_vencimento|date:"d/m/Y" }}{% endif %}
+                        </small>
+                    </span>
+                    <div class="doc-actions">
+                        <span class="badge {% if item.status == 'concluida' or item.status == 'concluido' %}badge-success{% elif item.status == 'perdido' or item.status == 'cancelada' %}badge-danger{% else %}badge-warning{% endif %}">{{ item.get_status_display }}</span>
+                        {% if item.tipo == "tarefa" and perms.juridico.change_tarefa %}<a class="text-link" href="{% url 'record-edit' module='tarefas' pk=item.pk %}">Editar</a>{% endif %}
+                        {% if item.tipo == "prazo" and perms.juridico.change_prazo %}<a class="text-link" href="{% url 'record-edit' module='prazos' pk=item.pk %}">Editar</a>{% endif %}
+                    </div>
+                </li>
+            {% empty %}
+                <li class="muted doc-item">Nenhuma tarefa ou prazo criado a partir desta publicação.</li>
+            {% endfor %}
+        </ul>
+    </section>
 {% endblock %}
