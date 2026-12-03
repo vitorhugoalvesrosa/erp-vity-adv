@@ -7,12 +7,14 @@
             <h1>{{ module.title }}</h1>
             <p>{{ page_obj.paginator.count }} registro{{ page_obj.paginator.count|pluralize }}{% if search %} para “{{ search }}”{% endif %}</p>
         </div>
-        {% if can_add %}
-            <div class="page-heading-actions">
+        <div class="page-heading-actions">
+            {% url 'record-report' module=active_module formato='xlsx' as report_xlsx %}{% url 'record-report' module=active_module formato='pdf' as report_pdf %}
+            {% include "core/_relatorio_botoes.html" with url_xlsx=report_xlsx url_pdf=report_pdf consulta=report_query %}
+            {% if can_add %}
             <a class="button" href="{% url 'record-create' module=active_module %}{% if active_module == 'contas' %}?depois=documentos{% endif %}"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg> {% if active_module == "audiencias" %}Nova audiência{% else %}{{ new_label }} {{ module.singular }}{% endif %}</a>
             {% if active_module == "audiencias" %}<a class="button button-secondary" href="{% url 'record-create' module='audiencias' %}?tipo=atendimento"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg> Novo atendimento</a>{% endif %}
-            </div>
-        {% endif %}
+            {% endif %}
+        </div>
     </header>
 
     {% if publication_kpis %}
@@ -47,6 +49,8 @@
             <a class="button button-secondary" href="{% url 'cobrancas' %}"><svg class="icon" aria-hidden="true"><use href="#icon-receivable"></use></svg> Cobranças emitidas</a>
             {% if perms.financeiro.change_contareceber %}<a class="button button-secondary" href="{% url 'conciliacao' %}"><svg class="icon" aria-hidden="true"><use href="#icon-download"></use></svg> Baixar pelo extrato (OFX)</a>{% endif %}
         </div>
+    {% elif active_module == "contas" and perms.crm.add_conta %}
+        <div class="list-notice-actions"><a class="button button-secondary" href="{% url 'clientes-importar' %}"><svg class="icon" aria-hidden="true"><use href="#icon-download"></use></svg> Importar planilha</a></div>
     {% endif %}
     {% if active_module == "tarefas" %}
         <nav class="segmented" aria-label="Visualização">
@@ -100,6 +104,7 @@
                                         {% endif %}
                                         {% if active_module == "processos" %}
                                             <a class="text-link" href="{% url 'processo-ai' pk=row.object.pk %}"><svg class="icon" aria-hidden="true"><use href="#icon-spark"></use></svg> Ficha</a>
+                                            <a class="text-link" href="{% url 'processo-ficha-pdf' pk=row.object.pk %}" target="_blank" rel="noopener">PDF</a>
                                         {% endif %}
                                         {% if active_module == "contas" %}
                                             <a class="text-link" href="{% url 'cliente-documentos' pk=row.object.pk %}">Documentos e anexos</a>
@@ -109,6 +114,7 @@
                                         {% endif %}
                                         {% if active_module == "publicacoes" %}
                                             <a class="text-link" href="{% url 'publicacao-ai' pk=row.object.pk %}"><svg class="icon" aria-hidden="true"><use href="#icon-spark"></use></svg> {% if row.object.analisada_em %}Ver análise{% else %}Analisar{% endif %}</a>
+                                            {% if perms.juridico.add_tarefa %}<a class="text-link" href="{% url 'publicacao-providencia' pk=row.object.pk %}?tipo=tarefa">Nova tarefa</a>{% endif %}
                                         {% endif %}
                                         {% if active_module == "atendimentos" and row.object.status != "convertido" and perms.juridico.add_processo %}
                                             <a class="text-link" href="{% url 'atendimento-converter' pk=row.object.pk %}">Converter em processo</a>

@@ -292,6 +292,10 @@ class Tarefa(models.Model):
     )
     # Marca que a ocorrência seguinte já foi gerada (evita duplicar ao reabrir e concluir de novo).
     proxima_criada = models.BooleanField(default=False, editable=False)
+    publicacao = models.ForeignKey(
+        "Publicacao", on_delete=models.SET_NULL, null=True, blank=True, related_name="tarefas",
+        verbose_name="Publicação de origem", editable=False,
+    )
     concluida_em = models.DateTimeField(null=True, blank=True)
     criada_em = models.DateTimeField(auto_now_add=True)
 

@@ -1,0 +1,98 @@
+{% extends "core/base.html" %}
+
+{% block content %}
+    <header class="page-heading">
+        <div>
+            <p class="eyebrow">Jurídico · Clientes</p>
+            <h1>Documentos dos clientes</h1>
+            <p>{{ page_obj.paginator.count }} documento{{ page_obj.paginator.count|pluralize }}{% if busca %} para “{{ busca }}”{% endif %}</p>
+        </div>
+        <div class="page-heading-actions">
+            {% url 'documentos-relatorio' formato='xlsx' as rel_xlsx %}{% url 'documentos-relatorio' formato='pdf' as rel_pdf %}
+            {% include "core/_relatorio_botoes.html" with url_xlsx=rel_xlsx url_pdf=rel_pdf consulta=consulta %}
+            <a class="button button-secondary" href="{% url 'record-list' module='contas' %}">Clientes</a>
+        </div>
+    </header>
+
+    <section class="kpi-strip" aria-label="Indicadores de documentos">
+        <a class="kpi {% if not situacao %}is-active{% endif %}" href="?"><span>Documentos guardados</span><strong class="num">{{ kpis.total }}</strong></a>
+        <a class="kpi {% if kpis.vencidos %}kpi-danger{% endif %} {% if situacao == 'vencidos' %}is-active{% endif %}" href="?situacao=vencidos"><span>Vencidos</span><strong class="num">{{ kpis.vencidos }}</strong></a>
+        <a class="kpi {% if situacao == 'a_vencer' %}is-active{% endif %}" href="?situacao=a_vencer"><span>Vencem em 30 dias</span><strong class="num">{{ kpis.a_vencer }}</strong></a>
+        <a class="kpi {% if situacao == 'sem_tipo' %}is-active{% endif %}" href="?situacao=sem_tipo"><span>Sem tipo definido</span><strong class="num">{{ kpis.sem_tipo }}</strong></a>
+    </section>
+
+    <form class="filter-bar" method="get" role="search">
+        <input class="form-control" type="search" name="q" value="{{ busca }}" placeholder="Cliente, CPF/CNPJ, arquivo, descrição ou nº do processo" aria-label="Buscar documentos">
+        <select class="form-select" name="categoria" aria-label="Tipo de documento">
+            <option value="">Todos os tipos</option>
+            {% for valor, rotulo in categorias %}<option value="{{ valor }}" {% if categoria == valor %}selected{% endif %}>{{ rotulo }}</option>{% endfor %}
+        </select>
+        <select class="form-select" name="situacao" aria-label="Validade">
+            <option value="">Qualquer validade</option>
+            {% for valor, rotulo in situacoes.items %}<option value="{{ valor }}" {% if situacao == valor %}selected{% endif %}>{{ rotulo }}</option>{% endfor %}
+        </select>
+        <button class="button button-secondary" type="submit">Filtrar</button>
+        {% if busca or categoria or situacao %}<a class="text-link" href="?">Limpar</a>{% endif %}
+    </form>
+
+    <section class="panel">
+        <div class="table-wrap">
+            <table class="data-table data-table-stack">
+                <thead>
+                    <tr>
+                        <th>Documento</th>
+                        <th>Cliente</th>
+                        <th>Tipo</th>
+                        <th>Processo</th>
+                        <th>Validade</th>
+                        <th>Enviado em</th>
+                        <th class="actions-col"><span class="visually-hidden">Ações</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for anexo in page_obj %}
+                        <tr>
+                            <td data-label="Documento"><strong>{{ anexo.descricao|default:anexo.nome_arquivo }}</strong>{% if anexo.descricao %}<br><small class="muted">{{ anexo.nome_arquivo }}</small>{% endif %}</td>
+                            <td data-label="Cliente"><a class="text-link" href="{% url 'cliente-documentos' pk=anexo.conta.pk %}#anexos">{{ anexo.conta.nome }}</a></td>
+                            <td data-label="Tipo">{{ anexo.get_categoria_display }}</td>
+                            <td data-label="Processo">{% if anexo.processo %}<a class="text-link" href="{% url 'processo-ai' pk=anexo.processo.pk %}">{{ anexo.processo.numero_cnj }}</a>{% else %}—{% endif %}</td>
+                            <td data-label="Validade">
+                                {% if anexo.situacao_validade == "vencido" %}<span class="badge badge-danger">Vencido {{ anexo.validade|date:"d/m/Y" }}</span>
+                                {% elif anexo.situacao_validade == "a_vencer" %}<span class="badge badge-warning">{{ anexo.validade|date:"d/m/Y" }}</span>
+                                {% elif anexo.validade %}{{ anexo.validade|date:"d/m/Y" }}
+                                {% else %}—{% endif %}
+                            </td>
+                            <td data-label="Enviado em">{{ anexo.enviado_em|date:"d/m/Y" }}</td>
+                            <td class="cell-actions">
+                                <div class="row-actions">
+                                    <a class="text-link" href="{% url 'cliente-anexo-baixar' pk=anexo.conta.pk anexo_pk=anexo.pk %}?ver=1" target="_blank" rel="noopener">Abrir</a>
+                                    <a class="text-link" href="{% url 'cliente-anexo-baixar' pk=anexo.conta.pk anexo_pk=anexo.pk %}">Baixar</a>
+                                    {% if can_change_anexo %}<a class="text-link" href="{% url 'cliente-anexo-editar' pk=anexo.conta.pk anexo_pk=anexo.pk %}?voltar={{ request.get_full_path|urlencode }}">Editar</a>{% endif %}
+                                </div>
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr>
+                            <td class="cell-full" colspan="7">
+                                <div class="empty-state">
+                                    <span class="empty-icon"><svg class="icon" aria-hidden="true"><use href="#icon-inbox"></use></svg></span>
+                                    <strong>Nenhum documento encontrado</strong>
+                                    <p>Os documentos são anexados na página de cada cliente, em “Documentos e anexos”.</p>
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if page_obj.paginator.num_pages > 1 %}
+            <footer class="pagination">
+                <span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
+                <div class="pagination-actions">
+                    <a class="pagination-link {% if not page_obj.has_previous %}is-disabled{% endif %}" href="?{{ consulta }}&page={% if page_obj.has_previous %}{{ page_obj.previous_page_number }}{% else %}1{% endif %}">Anterior</a>
+                    <a class="pagination-link {% if not page_obj.has_next %}is-disabled{% endif %}" href="?{{ consulta }}&page={% if page_obj.has_next %}{{ page_obj.next_page_number }}{% else %}{{ page_obj.paginator.num_pages }}{% endif %}">Próxima</a>
+                </div>
+            </footer>
+        {% endif %}
+    </section>
+{% endblock %}

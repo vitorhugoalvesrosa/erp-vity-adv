@@ -8,6 +8,8 @@
             <p>{% if visao == "lista" %}{{ total_lista }} pendência{{ total_lista|pluralize }}: o que está em atraso, hoje e nos próximos dias.{% else %}{{ total }} compromisso{{ total|pluralize }} no período: audiências, prazos e tarefas.{% endif %}</p>
         </div>
         <div class="page-heading-actions">
+            {% url 'agenda-relatorio' formato='xlsx' as rel_xlsx %}{% url 'agenda-relatorio' formato='pdf' as rel_pdf %}
+            {% include "core/_relatorio_botoes.html" with url_xlsx=rel_xlsx url_pdf=rel_pdf consulta=consulta %}
             {% if pode_quadro %}<a class="button button-secondary" href="{% url 'kanban' %}">Quadro de tarefas</a>{% endif %}
             {% for rotulo, url in links_novos %}<a class="button {% if forloop.last %}{% else %}button-secondary{% endif %}" href="{{ url }}"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg> {{ rotulo }}</a>{% endfor %}
         </div>

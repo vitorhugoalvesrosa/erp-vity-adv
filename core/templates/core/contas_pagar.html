@@ -7,9 +7,13 @@
             <h1>Contas a pagar</h1>
             <p>Aluguel, folha, fornecedores, custas e impostos do escritório: o que vence, o que está atrasado e o que já foi pago.</p>
         </div>
-        {% if can_add %}
-            <a class="button" href="{% url 'record-create' module='contas-pagar' %}"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg> Nova conta a pagar</a>
-        {% endif %}
+        <div class="page-heading-actions">
+            {% url 'contas-pagar-relatorio' formato='xlsx' as rel_xlsx %}{% url 'contas-pagar-relatorio' formato='pdf' as rel_pdf %}
+            {% include "core/_relatorio_botoes.html" with url_xlsx=rel_xlsx url_pdf=rel_pdf consulta=querystring %}
+            {% if can_add %}
+                <a class="button" href="{% url 'record-create' module='contas-pagar' %}"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg> Nova conta a pagar</a>
+            {% endif %}
+        </div>
     </header>
 
     <section class="kpi-strip ap-kpis" aria-label="Resumo das contas a pagar">

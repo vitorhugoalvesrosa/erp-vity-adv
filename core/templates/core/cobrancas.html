@@ -8,6 +8,8 @@
             <p>Boletos, Pix e links de cartão emitidos no banco. Pagas recebem baixa automática em Contas a receber.</p>
         </div>
         <div class="page-heading-actions">
+            {% url 'cobrancas-relatorio' formato='xlsx' as rel_xlsx %}{% url 'cobrancas-relatorio' formato='pdf' as rel_pdf %}
+            {% include "core/_relatorio_botoes.html" with url_xlsx=rel_xlsx url_pdf=rel_pdf consulta=consulta %}
             <a class="button button-secondary" href="{% url 'simulador-cartao' %}">Simulador do cartão</a>
             <a class="button" href="{% url 'record-list' module='recebiveis' %}">Cobrar uma parcela</a>
         </div>

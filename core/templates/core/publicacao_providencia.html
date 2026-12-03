@@ -1,0 +1,65 @@
+{% extends "core/base.html" %}
+
+{% block content %}
+    <header class="page-heading">
+        <div>
+            <p class="eyebrow">Jurídico · Publicações</p>
+            <h1>{{ page_title }}</h1>
+            <p>
+                {{ publicacao.titulo }} · {{ publicacao.tribunal }} · {{ publicacao.publicada_em|date:"d/m/Y" }}
+                {% if publicacao.processo %} · <a class="text-link" href="{% url 'processo-ai' pk=publicacao.processo.pk %}">{{ publicacao.processo.numero_cnj }}</a>{% endif %}
+            </p>
+        </div>
+        <div class="page-heading-actions">
+            <a class="button button-secondary" href="{% url 'publicacao-ai' pk=publicacao.pk %}">Voltar à publicação</a>
+        </div>
+    </header>
+
+    {% if pode_tarefa and pode_prazo %}
+        <nav class="segmented" aria-label="O que criar">
+            <a {% if tipo == "tarefa" %}class="is-active" aria-current="page"{% endif %} href="?tipo=tarefa">Tarefa</a>
+            <a {% if tipo == "prazo" %}class="is-active" aria-current="page"{% endif %} href="?tipo=prazo">Prazo processual</a>
+        </nav>
+    {% endif %}
+
+    <div class="detail-layout">
+        <section class="panel record-form-panel">
+            <form method="post" novalidate>
+                {% csrf_token %}
+                {% if form.non_field_errors %}<div class="form-error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+                <div class="form-grid">
+                    {% for field in form %}
+                        <div class="form-field {% if field.name == 'descricao' or field.name == 'observacoes' or field.name == 'titulo' %}is-wide{% endif %}">
+                            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                            {{ field }}
+                            {{ field.errors }}
+                            {% if field.help_text %}<span class="helptext">{{ field.help_text }}</span>{% endif %}
+                        </div>
+                    {% endfor %}
+                    {% for field in extra %}
+                        <div class="form-field is-wide">
+                            <label class="form-checkbox-row" for="{{ field.id_for_label }}">{{ field }} {{ field.label }}</label>
+                        </div>
+                    {% endfor %}
+                </div>
+                {% if publicacao.prazo_ia_dias %}
+                    <p class="helptext">O vencimento sugerido conta {{ publicacao.prazo_ia_dias }} dia{{ publicacao.prazo_ia_dias|pluralize }} út{{ publicacao.prazo_ia_dias|pluralize:"il,eis" }} a partir do dia seguinte à publicação, sem considerar feriados e suspensões: confira.</p>
+                {% endif %}
+                <div class="form-actions">
+                    <a class="button button-secondary" href="{% url 'publicacao-ai' pk=publicacao.pk %}">Cancelar</a>
+                    <button class="button" type="submit">Criar {% if tipo == "tarefa" %}tarefa{% else %}prazo{% endif %}</button>
+                </div>
+            </form>
+        </section>
+
+        <aside class="panel">
+            <div class="panel-header">
+                <div>
+                    <h2>Texto da publicação</h2>
+                    <p>Monitoramento: {{ publicacao.monitoramento }}{% if publicacao.urgente or publicacao.urgente_ia %} · <span class="badge badge-danger">Urgente</span>{% endif %}</p>
+                </div>
+            </div>
+            <div class="publication-text publication-text-compact">{{ publicacao.conteudo|linebreaks }}</div>
+        </aside>
+    </div>
+{% endblock %}

@@ -9,6 +9,7 @@
             <p class="num">{{ processo.numero_cnj }} · {{ processo.tribunal }}{% if processo.vara %} · {{ processo.vara }}{% endif %}</p>
         </div>
         <div class="page-heading-actions">
+            <a class="button button-secondary" href="{% url 'processo-ficha-pdf' pk=processo.pk %}" target="_blank" rel="noopener" title="Dados, andamentos, prazos, audiências, publicações, documentos e financeiro"><svg class="icon" aria-hidden="true"><use href="#icon-download"></use></svg> Ficha em PDF</a>
             {% if perms.juridico.add_pecajuridica %}
                 <a class="button" href="{% url 'peca-nova' %}?processo={{ processo.pk }}"><svg class="icon" aria-hidden="true"><use href="#icon-pen"></use></svg> Criar peça</a>
             {% endif %}
@@ -121,6 +122,18 @@
                     {% endfor %}
                 </ul>
             </section>
+            {% if documentos is not None %}
+                <section class="panel">
+                    <div class="panel-header"><div><h2>Documentos</h2></div><a class="text-link" href="{% url 'cliente-documentos' pk=processo.cliente.pk %}#anexos">Anexar</a></div>
+                    <ul class="mini-list">
+                        {% for doc in documentos %}
+                            <li><span><a class="text-link" href="{% url 'cliente-anexo-baixar' pk=processo.cliente.pk anexo_pk=doc.pk %}?ver=1" target="_blank" rel="noopener">{{ doc.descricao|default:doc.nome_arquivo }}</a><small>{{ doc.get_categoria_display }}</small></span><time class="num {% if doc.situacao_validade == 'vencido' %}text-danger{% endif %}">{{ doc.enviado_em|date:"d/m" }}</time></li>
+                        {% empty %}
+                            <li class="muted">Nenhum documento vinculado a este processo.</li>
+                        {% endfor %}
+                    </ul>
+                </section>
+            {% endif %}
             {% if pecas %}
                 <section class="panel">
                     <div class="panel-header"><div><h2>Peças</h2></div><a class="text-link" href="{% url 'pecas' %}?q={{ processo.numero_cnj|urlencode }}">Ver todas</a></div>

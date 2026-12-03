@@ -7,9 +7,13 @@
             <h1>Peças com IA</h1>
             <p>Gere minutas de petições, contestações e recursos a partir dos fatos e do processo. Toda minuta deve ser revisada pelo advogado.</p>
         </div>
-        {% if perms.juridico.add_pecajuridica %}
-            <a class="button" href="{% url 'peca-nova' %}"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg> Nova peça</a>
-        {% endif %}
+        <div class="page-heading-actions">
+            {% url 'pecas-relatorio' formato='xlsx' as rel_xlsx %}{% url 'pecas-relatorio' formato='pdf' as rel_pdf %}
+            {% include "core/_relatorio_botoes.html" with url_xlsx=rel_xlsx url_pdf=rel_pdf consulta=consulta %}
+            {% if perms.juridico.add_pecajuridica %}
+                <a class="button" href="{% url 'peca-nova' %}"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg> Nova peça</a>
+            {% endif %}
+        </div>
     </header>
 
     {% if not ai_enabled %}

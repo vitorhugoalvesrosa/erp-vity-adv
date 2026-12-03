@@ -11,6 +11,8 @@
         </div>
         {% if can_add %}
             <div class="page-heading-actions">
+                {% url 'publicacoes-relatorio' formato='xlsx' as rel_xlsx %}{% url 'publicacoes-relatorio' formato='pdf' as rel_pdf %}
+                {% include "core/_relatorio_botoes.html" with url_xlsx=rel_xlsx url_pdf=rel_pdf consulta=query_string %}
                 <a class="button button-secondary" href="{% url 'record-list' module='advogados' %}" title="Buscar no DJEN pelas OABs cadastradas">Buscar no DJEN</a>
                 <a class="button" href="{% url 'record-create' module='publicacoes' %}"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg> Nova publicação</a>
             </div>
@@ -144,6 +146,7 @@
                                 </form>
                             {% endif %}
                         </div>
+                        {% if perms.juridico.add_tarefa %}<a class="button button-secondary button-sm" href="{% url 'publicacao-providencia' pk=pub.pk %}?tipo=tarefa">Nova tarefa</a>{% endif %}
                         <a class="button button-sm" href="{% url 'publicacao-ai' pk=pub.pk %}?next={{ voltar|urlencode }}">Acessar publicação</a>
                     </div>
                 </article>

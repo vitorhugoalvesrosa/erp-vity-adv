@@ -131,14 +131,8 @@ def totais():
     }
 
 
-@login_required
-def lista(request):
-    if not request.user.has_perm("juridico.view_processo"):
-        raise PermissionDenied
-
-    # Mantém a tela populada: advogados sem busca há mais de um dia são atualizados em segundo plano.
-    djen_automatico.atualizar_vencidos()
-
+def _filtrar(request):
+    """Abas e filtros da lista de processos (usados também no relatório)."""
     aba = request.GET.get("situacao") or "todos"
     if aba not in dict(ABAS):
         aba = "todos"
@@ -175,6 +169,21 @@ def lista(request):
     if aba in ("todos", "djen", "ignorados"):
         linhas += [_linha_djen(e) for e in encontrados.distinct()]
     linhas.sort(key=lambda linha: (linha["ordem"], linha["numero"]), reverse=True)
+    return {"linhas": linhas, "aba": aba, "busca": busca, "advogado_id": advogado_id, "tribunal": tribunal, "status": status}
+
+
+@login_required
+def lista(request):
+    if not request.user.has_perm("juridico.view_processo"):
+        raise PermissionDenied
+
+    # Mantém a tela populada: advogados sem busca há mais de um dia são atualizados em segundo plano.
+    djen_automatico.atualizar_vencidos()
+
+    filtrado = _filtrar(request)
+    linhas, aba, busca, advogado_id, tribunal, status = (
+        filtrado["linhas"], filtrado["aba"], filtrado["busca"], filtrado["advogado_id"], filtrado["tribunal"], filtrado["status"]
+    )
     page_obj = Paginator(linhas, POR_PAGINA).get_page(request.GET.get("page"))
 
     advogados = list(Advogado.objects.order_by("-ativo", "nome"))
@@ -254,3 +263,39 @@ def buscar_djen(request):
         messages.info(request, "Já existe uma busca em andamento. Aguarde alguns minutos e atualize a página.")
     return redirect(processos_do_advogado())
 
+
+
+@login_required
+def relatorio(request, formato):
+    from .relatorios import Relatorio, limite_de_linhas, resposta_relatorio
+
+    if not request.user.has_perm("juridico.view_processo"):
+        raise PermissionDenied
+    filtrado = _filtrar(request)
+    linhas = []
+    for linha in filtrado["linhas"]:
+        linhas.append([
+            linha["numero"], linha["titulo"], linha["cliente"].nome if linha["cliente"] else "",
+            linha["polo_ativo"], linha["polo_passivo"], linha["tribunal"], linha["orgao"],
+            ", ".join(a.nome for a in linha["advogados"]), linha["situacao"], linha["ultima_publicacao"],
+            linha["total_publicacoes"],
+        ])
+    filtros = [f"Aba: {dict(ABAS)[filtrado['aba']]}"]
+    if filtrado["busca"]:
+        filtros.append(f"Busca: {filtrado['busca']}")
+    if filtrado["advogado_id"]:
+        advogado = Advogado.objects.filter(pk=filtrado["advogado_id"]).first()
+        if advogado:
+            filtros.append(f"Advogado: {advogado.nome}")
+    if filtrado["tribunal"]:
+        filtros.append(f"Tribunal: {filtrado['tribunal']}")
+    if filtrado["status"] in Processo.Status.values:
+        filtros.append(f"Status: {Processo.Status(filtrado['status']).label}")
+    relatorio = Relatorio(
+        titulo="Processos",
+        colunas=[("Número CNJ", "text"), ("Título", "text"), ("Cliente", "text"), ("Polo ativo", "text"),
+                 ("Polo passivo", "text"), ("Tribunal", "text"), ("Órgão / vara", "text"), ("Advogados", "text"),
+                 ("Situação", "text"), ("Última publicação", "date"), ("Publicações", "number")],
+        linhas=linhas[: limite_de_linhas(formato)], filtros=filtros, usuario=request.user, total_registros=len(linhas),
+    )
+    return resposta_relatorio(relatorio, formato)
