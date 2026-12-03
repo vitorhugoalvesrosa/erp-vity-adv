@@ -78,11 +78,12 @@ def criar_prazo(publicacao, dias, responsavel):
     )
     if publicacao.prazo_ia_fundamento:
         observacoes += f"\nFundamento sugerido: {publicacao.prazo_ia_fundamento}"
+    processo = publicacao.processo
     return Prazo.objects.create(
-        processo=publicacao.processo,
+        processo=processo,
         publicacao=publicacao,
         titulo=titulo[:255],
-        responsavel=publicacao.processo.responsavel if publicacao.processo.responsavel_id else responsavel,
+        responsavel=processo.responsavel if processo and processo.responsavel_id else responsavel,
         data_vencimento=vencimento,
         observacoes=observacoes,
     )
@@ -228,12 +229,6 @@ def aplicar_prazo(request, publicacao):
     if not 1 <= dias <= 365:
         messages.error(request, "Informe o prazo em dias (de 1 a 365).")
         return None
-    if not publicacao.processo_id:
-        messages.error(
-            request,
-            "Vincule a publicação a um processo antes de criar o prazo (Editar → Processo).",
-        )
-        return None
     prazo = criar_prazo(publicacao, dias, request.user)
     messages.success(
         request,
@@ -316,10 +311,11 @@ def publicacao_providencia(request, pk):
     )
     if not pode_tratar:
         extra.fields.pop("marcar_tratada")
-    if tipo == "prazo":
-        form.fields["processo"].help_text = "Todo prazo precisa de um processo."
-    elif not publicacao.processo:
-        form.fields["processo"].help_text = "A publicação ainda não tem processo: escolha um para vincular os dois."
+    if not publicacao.processo:
+        form.fields["processo"].help_text = (
+            "A publicação ainda não tem processo: escolha um para vincular os dois, "
+            "ou deixe em branco e vincule depois, ao cadastrar o processo."
+        )
 
     if request.method == "POST" and form.is_valid() and extra.is_valid():
         with transaction.atomic():
@@ -338,6 +334,8 @@ def publicacao_providencia(request, pk):
         texto = f"{config['rotulo'].capitalize()} “{registro.titulo}” criad{'a' if tipo == 'tarefa' else 'o'}"
         if "processo" in alterados:
             texto += " e publicação vinculada ao processo"
+        elif not registro.processo_id:
+            texto += ", sem processo vinculado"
         messages.success(request, texto + ".")
         return redirect("publicacao-ai", pk=publicacao.pk)
 

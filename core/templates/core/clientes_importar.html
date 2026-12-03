@@ -77,6 +77,8 @@
                 {% if resumo.erro %}Linhas com erro não serão importadas; corrija a planilha e envie de novo, ou importe só as linhas válidas.{% else %}Nenhum erro encontrado.{% endif %}
             </p>
             <div class="list-notice-actions">
+                {% url 'clientes-importar-relatorio' formato='xlsx' as rel_xlsx %}{% url 'clientes-importar-relatorio' formato='pdf' as rel_pdf %}
+                {% include "core/_relatorio_botoes.html" with url_xlsx=rel_xlsx url_pdf=rel_pdf consulta=consulta %}
                 <form method="post">{% csrf_token %}<input type="hidden" name="acao" value="cancelar"><button class="button button-secondary" type="submit">Cancelar e enviar outra</button></form>
                 <form method="post">
                     {% csrf_token %}

@@ -207,3 +207,53 @@ class RelatoriosOutrasTelasTests(TestCase):
         sem = get_user_model().objects.create_user("rel2-sem", password="x")
         self.client.force_login(sem)
         self.assertEqual(self.client.get(reverse("processo-ficha-pdf", args=[self.processo.pk])).status_code, 403)
+
+
+class RelatoriosUsuariosEImportacaoTests(TestCase):
+    """Usuários e conferência da importação de clientes em Excel e PDF."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = get_user_model().objects.create_superuser("rel-chefe", "c@example.com", "Admin-Forte-2026!")
+        get_user_model().objects.create_user("rel-ana", "ana@example.com", "Senha-Forte-2026!", first_name="Ana")
+
+    def setUp(self):
+        self.client.force_login(self.admin)
+
+    def test_usuarios_exporta(self):
+        self.assertContains(self.client.get(reverse("usuarios")), reverse("usuarios-relatorio", args=["xlsx"]))
+        linhas = valores(planilha(self.client.get(reverse("usuarios-relatorio", args=["xlsx"]))))
+        self.assertTrue(any("rel-ana" in linha for linha in linhas), linhas)
+        resposta = self.client.get(reverse("usuarios-relatorio", args=["pdf"]))
+        self.assertTrue(resposta.content.startswith(b"%PDF"))
+
+    def test_usuarios_so_para_administrador(self):
+        self.client.force_login(get_user_model().objects.get(username="rel-ana"))
+        self.assertEqual(self.client.get(reverse("usuarios-relatorio", args=["xlsx"])).status_code, 403)
+
+    def test_conferencia_da_importacao_exporta_sem_perder_a_planilha(self):
+        from core.test_importacao import linha, planilha as planilha_importacao
+
+        Conta.objects.create(nome="Ana antiga", documento="52998224725")
+        url = reverse("clientes-importar")
+        relatorio = reverse("clientes-importar-relatorio", args=["xlsx"])
+        # Sem planilha enviada, volta para a tela de importação.
+        self.assertRedirects(self.client.get(relatorio), url)
+        arquivo = planilha_importacao([
+            linha(nome="Bia Lima", documento="111.444.777-35"),
+            linha(nome="Ana de novo", documento="529.982.247-25"),
+            linha(nome="", documento="1"),
+        ])
+        self.client.post(url, {"acao": "enviar", "arquivo": arquivo})
+        self.assertContains(self.client.get(url), relatorio)
+        linhas = valores(planilha(self.client.get(relatorio)))
+        self.assertTrue(any(l[2:3] == ["Bia Lima"] and l[1] == "Novo" for l in linhas), linhas)
+        self.assertTrue(any(l[2:3] == ["Ana de novo"] and l[1] == "Já cadastrado" for l in linhas), linhas)
+        self.assertTrue(any(l[1] == "Erro" and "Nome em branco." in (l[7] or "") for l in linhas), linhas)
+        so_erros = valores(planilha(self.client.get(relatorio, {"ver": "erros"})))
+        self.assertFalse(any(l[2:3] == ["Bia Lima"] for l in so_erros), so_erros)
+        pdf = self.client.get(reverse("clientes-importar-relatorio", args=["pdf"]))
+        self.assertTrue(pdf.content.startswith(b"%PDF"))
+        # A planilha continua na sessão: dá para confirmar depois de baixar o relatório.
+        self.client.post(url, {"acao": "confirmar"})
+        self.assertTrue(Conta.objects.filter(nome="Bia Lima").exists())

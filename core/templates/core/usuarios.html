@@ -8,6 +8,8 @@
             <p>Quem esqueceu a senha recebe uma senha provisória e cria a própria no próximo acesso.</p>
         </div>
         <div class="page-heading-actions">
+            {% url 'usuarios-relatorio' formato='xlsx' as rel_xlsx %}{% url 'usuarios-relatorio' formato='pdf' as rel_pdf %}
+            {% include "core/_relatorio_botoes.html" with url_xlsx=rel_xlsx url_pdf=rel_pdf %}
             <a class="button" href="{% url 'admin:auth_user_add' %}">Cadastrar usuário</a>
             <a class="button button-secondary" href="{% url 'admin-settings' %}">Voltar à administração</a>
         </div>

@@ -145,13 +145,18 @@ class PrazoDaPublicacaoTests(Base):
         pub.refresh_from_db()
         self.assertFalse(pub.processada)  # só fica tratada quando concluir
 
-    def test_sem_processo_nao_cria_prazo(self):
-        pub = self.pub(processo=None)
+    def test_sem_processo_cria_prazo_e_vincula_depois(self):
+        pub = self.pub(processo=None, publicada_em=date(2026, 11, 30))
         resposta = self.client.post(
             reverse("publicacao-ai", args=[pub.pk]), {"action": "criar_prazo", "dias": "5"}, follow=True
         )
-        self.assertContains(resposta, "Vincule a publicação a um processo")
-        self.assertFalse(Prazo.objects.exists())
+        self.assertContains(resposta, "Prazo de 5 dias úteis criado")
+        prazo = Prazo.objects.get(publicacao=pub)
+        self.assertIsNone(prazo.processo)
+        pub.processo = self.processo
+        pub.save()
+        prazo.refresh_from_db()
+        self.assertEqual(prazo.processo, self.processo)
 
 
 class AudienciaEAtendimentoTests(Base):

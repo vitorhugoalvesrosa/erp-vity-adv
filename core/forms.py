@@ -178,6 +178,13 @@ class ContaForm(ERPModelForm):
             self.add_error("documento", "CPF precisa ter 11 dígitos.")
         if tipo == Conta.TipoPessoa.PJ and digitos and len(digitos) != 14:
             self.add_error("documento", "CNPJ precisa ter 14 dígitos.")
+        if len(digitos) in (11, 14) and "documento" not in self.errors:
+            # O mesmo CPF/CNPJ não pode ser cadastrado de novo só por mudar a pontuação.
+            from crm.models import contas_com_documento
+
+            outro = contas_com_documento(digitos).exclude(pk=self.instance.pk).first()
+            if outro:
+                self.add_error("documento", f"Este CPF/CNPJ já está cadastrado para “{outro.nome}”.")
         cpf_rep = "".join(ch for ch in cleaned.get("representante_cpf") or "" if ch.isdigit())
         if cpf_rep and len(cpf_rep) != 11:
             self.add_error("representante_cpf", "CPF precisa ter 11 dígitos.")

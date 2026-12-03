@@ -103,15 +103,40 @@ class PublicacaoProvidenciaTests(TestCase):
         solta.refresh_from_db()
         self.assertEqual(solta.processo, self.outro)
 
-    def test_prazo_exige_processo(self):
-        solta = Publicacao.objects.create(monitoramento="x", tribunal="TJRJ", titulo="Edital", conteudo="...", publicada_em=date(2025, 3, 11))
+    def test_prazo_e_tarefa_sem_processo_vinculam_ao_cadastrar_o_processo(self):
+        numero = "0809999-11.2026.8.19.0001"
+        solta = Publicacao.objects.create(
+            monitoramento="x", tribunal="TJRJ", titulo="Edital", conteudo="...", publicada_em=date(2025, 3, 11),
+            numero_processo=numero,
+        )
+        detalhe = self.client.get(reverse("publicacao-ai", args=[solta.pk]))
+        self.assertContains(detalhe, "podem ser criados agora e vinculados ao processo depois")
         resposta = self.client.post(
             self.url("prazo", solta),
             {"titulo": "Prazo", "responsavel": self.responsavel.pk, "data_vencimento": "2025-04-01", "status": "aberto"},
+            follow=True,
         )
-        self.assertEqual(resposta.status_code, 200)
-        self.assertIn("processo", resposta.context["form"].errors)
-        self.assertFalse(Prazo.objects.exists())
+        self.assertContains(resposta, "sem processo vinculado")
+        self.client.post(
+            self.url("tarefa", solta),
+            {"titulo": "Ligar para o cliente", "responsavel": self.responsavel.pk, "prioridade": "alta",
+             "status": "pendente", "recorrencia": "nao_repete"},
+        )
+        prazo = Prazo.objects.get(publicacao=solta)
+        tarefa = Tarefa.objects.get(publicacao=solta)
+        self.assertIsNone(prazo.processo)
+        self.assertIsNone(tarefa.processo)
+
+        # Ao cadastrar o processo, a publicação, o prazo e a tarefa passam a apontar para ele.
+        self.client.post(reverse("record-create", args=["processos"]), {
+            "numero_cnj": numero, "titulo": "Novo", "cliente": self.cliente.pk, "tribunal": "TJRJ",
+            "area": "civel", "status": "ativo", "responsavel": self.responsavel.pk, "valor_causa": "0",
+        })
+        processo = Processo.objects.get(numero_cnj=numero)
+        prazo.refresh_from_db()
+        tarefa.refresh_from_db()
+        solta.refresh_from_db()
+        self.assertEqual((solta.processo, prazo.processo, tarefa.processo), (processo, processo, processo))
 
     def test_operador_nao_cria(self):
         self.client.force_login(self.operador)

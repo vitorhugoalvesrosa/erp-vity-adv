@@ -27,6 +27,18 @@ class ContaSerializer(serializers.ModelSerializer):
             "data_ultima_interacao",
         ]
 
+    def validate_documento(self, valor):
+        from .models import contas_com_documento
+
+        digitos = "".join(ch for ch in valor or "" if ch.isdigit())
+        if len(digitos) in (11, 14):
+            outros = contas_com_documento(digitos)
+            if self.instance is not None:
+                outros = outros.exclude(pk=self.instance.pk)
+            if outros.exists():
+                raise serializers.ValidationError("Este CPF/CNPJ já está cadastrado.")
+        return valor
+
 
 class PropostaSerializer(serializers.ModelSerializer):
     conta = serializers.PrimaryKeyRelatedField(queryset=Conta.objects.all())

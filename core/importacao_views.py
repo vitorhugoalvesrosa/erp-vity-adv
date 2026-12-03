@@ -10,6 +10,7 @@ from crm import importacao
 from crm.importacao import PlanilhaInvalida
 
 from .cep import consultar_cep
+from .relatorios import Relatorio, resposta_relatorio
 
 SESSAO = "importacao_clientes"
 TAMANHO_MAXIMO = 5 * 1024 * 1024
@@ -20,6 +21,8 @@ FILTROS = {
     "ignorar": ("ignorar",),
     "erros": ("erro",),
 }
+SITUACOES = {"novo": "Novo", "atualizar": "Atualizar", "ignorar": "Já cadastrado", "erro": "Erro"}
+ROTULOS_FILTRO = {"novos": "Novos", "atualizar": "Atualizar", "ignorar": "Já cadastrados", "erros": "Com erro"}
 
 
 def _require(request, permission):
@@ -110,6 +113,7 @@ def clientes_importar(request):
             "page_title": "Importar clientes",
             "active_module": "contas",
             "pendente": pendente,
+            "consulta": f"ver={filtro}" if FILTROS.get(filtro) else "",
             "itens": visiveis,
             "resumo": importacao.resumo(itens) if pendente else None,
             "filtro": filtro,
@@ -118,3 +122,44 @@ def clientes_importar(request):
             "max_linhas": importacao.MAX_LINHAS,
         },
     )
+
+
+@login_required
+def clientes_importar_relatorio(request, formato):
+    """A conferência em Excel/PDF: útil para corrigir as linhas com erro na planilha."""
+    _require(request, "crm.add_conta")
+    pendente = request.session.get(SESSAO)
+    if not pendente:
+        messages.info(request, "Envie a planilha para conferir antes de gerar o relatório.")
+        return redirect("clientes-importar")
+    filtro = request.GET.get("ver", "")
+    itens = pendente["itens"]
+    if FILTROS.get(filtro):
+        itens = [item for item in itens if item["acao"] in FILTROS[filtro]]
+    filtros = [f"Planilha: {pendente['arquivo']}"]
+    if FILTROS.get(filtro):
+        filtros.append(f"Ver: {ROTULOS_FILTRO[filtro]}")
+    relatorio = Relatorio(
+        titulo="Conferência da importação de clientes",
+        colunas=[
+            ("Linha", "number"), ("Situação", "text"), ("Cliente", "text"), ("CPF / CNPJ", "text"),
+            ("E-mail", "text"), ("Telefone", "text"), ("Cidade / UF", "text"), ("Erros", "text"), ("Avisos", "text"),
+        ],
+        linhas=[
+            [
+                item["linha"],
+                SITUACOES.get(item["acao"], item["acao"]),
+                item["dados"].get("nome", ""),
+                item["dados"].get("documento", ""),
+                item["dados"].get("email", ""),
+                item["dados"].get("telefone", ""),
+                "/".join(p for p in (item["dados"].get("cidade", ""), item["dados"].get("uf", "")) if p),
+                "; ".join(item.get("erros") or []),
+                "; ".join(item.get("avisos") or []),
+            ]
+            for item in itens
+        ],
+        filtros=filtros,
+        usuario=request.user,
+    )
+    return resposta_relatorio(relatorio, formato)
