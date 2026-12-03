@@ -6244,3 +6244,54 @@ body:has(.wa-composer, .wa-window-closed) .vity-window {
 .juris-links .chip {
     text-decoration: none;
 }
+
+/* ---------- Importação de clientes ---------- */
+
+.import-steps {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+    gap: 16px;
+    align-items: start;
+}
+
+.import-step {
+    display: inline-grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    margin-right: 6px;
+    border-radius: 999px;
+    color: #fff;
+    background: var(--brand);
+    font-size: 13px;
+    vertical-align: 1px;
+}
+
+.import-body {
+    display: grid;
+    gap: 12px;
+    justify-items: start;
+    padding: 0 16px 16px;
+}
+
+.import-form .form-control {
+    width: 100%;
+}
+
+.import-colunas summary {
+    color: var(--brand);
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.import-colunas ul {
+    margin: 8px 0 0;
+    padding-left: 18px;
+    color: var(--text-2);
+    font-size: 13px;
+    columns: 2 200px;
+}
+
+.import-table tr.is-error td {
+    background: var(--danger-soft);
+}

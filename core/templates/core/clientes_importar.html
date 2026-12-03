@@ -1,0 +1,146 @@
+{% extends "core/base.html" %}
+
+{% block content %}
+    <header class="page-heading">
+        <div>
+            <p class="eyebrow">Jurídico · Clientes</p>
+            <h1>Importar clientes</h1>
+            <p>Traga sua base de clientes de uma planilha. Nada é gravado antes da sua conferência.</p>
+        </div>
+        <div class="page-heading-actions">
+            <a class="button button-secondary" href="{% url 'record-list' module='contas' %}">Voltar</a>
+        </div>
+    </header>
+
+    {% if not pendente %}
+        <div class="import-steps">
+            <section class="panel">
+                <div class="panel-header">
+                    <div>
+                        <h2><span class="import-step">1</span> Baixe a planilha modelo</h2>
+                        <p>Um cliente por linha. Nome e CPF/CNPJ são obrigatórios; o resto é opcional. A aba “Instruções” traz exemplos.</p>
+                    </div>
+                </div>
+                <div class="import-body">
+                    <a class="button button-secondary" href="{% url 'clientes-modelo' %}">
+                        <svg class="icon" aria-hidden="true"><use href="#icon-download"></use></svg> Baixar modelo (.xlsx)
+                    </a>
+                    <details class="import-colunas">
+                        <summary>Ver as colunas aceitas</summary>
+                        <ul>
+                            {% for campo, titulo, obrigatorio in colunas %}<li>{{ titulo }}{% if obrigatorio %} <strong>(obrigatório)</strong>{% endif %}</li>{% endfor %}
+                        </ul>
+                    </details>
+                </div>
+            </section>
+
+            <section class="panel">
+                <div class="panel-header">
+                    <div>
+                        <h2><span class="import-step">2</span> Envie a planilha preenchida</h2>
+                        <p>Excel (.xlsx) ou .csv separado por ponto e vírgula, até {{ max_linhas }} clientes e 5 MB.</p>
+                    </div>
+                </div>
+                <form class="import-body import-form" method="post" enctype="multipart/form-data" data-import-form>
+                    {% csrf_token %}
+                    <input type="hidden" name="acao" value="enviar">
+                    <label class="visually-hidden" for="import-arquivo">Planilha</label>
+                    <input class="form-control" type="file" id="import-arquivo" name="arquivo" accept=".xlsx,.xlsm,.csv" required>
+                    <label class="form-checkbox-row" for="import-cep">
+                        <input class="form-checkbox" type="checkbox" id="import-cep" name="completar_cep" value="1" checked>
+                        Completar rua, bairro, cidade e UF pelo CEP (base nacional)
+                    </label>
+                    {% if pode_atualizar %}
+                        <label class="form-checkbox-row" for="import-atualizar">
+                            <input class="form-checkbox" type="checkbox" id="import-atualizar" name="atualizar" value="1">
+                            Atualizar clientes já cadastrados (mesmo CPF/CNPJ) com os campos preenchidos na planilha
+                        </label>
+                    {% endif %}
+                    <div>
+                        <button class="button" type="submit" data-loading-text="Conferindo…">Conferir planilha</button>
+                    </div>
+                </form>
+            </section>
+        </div>
+    {% else %}
+        <section class="kpi-strip" aria-label="Resumo da conferência">
+            <a class="kpi {% if not filtro %}is-active{% endif %}" href="?"><span>Linhas lidas</span><strong class="num">{{ resumo.total }}</strong></a>
+            <a class="kpi {% if filtro == 'novos' %}is-active{% endif %}" href="?ver=novos"><span>Novos clientes</span><strong class="num">{{ resumo.novo }}</strong></a>
+            {% if pendente.atualizar %}<a class="kpi {% if filtro == 'atualizar' %}is-active{% endif %}" href="?ver=atualizar"><span>Serão atualizados</span><strong class="num">{{ resumo.atualizar }}</strong></a>{% endif %}
+            <a class="kpi {% if filtro == 'ignorar' %}is-active{% endif %}" href="?ver=ignorar"><span>Já cadastrados</span><strong class="num">{{ resumo.ignorar }}</strong></a>
+            <a class="kpi {% if resumo.erro %}kpi-danger{% endif %} {% if filtro == 'erros' %}is-active{% endif %}" href="?ver=erros"><span>Com erro</span><strong class="num">{{ resumo.erro }}</strong></a>
+        </section>
+
+        <div class="notice notice-info list-notice" role="note">
+            <p>
+                <strong>{{ pendente.arquivo }}</strong>: confira as linhas abaixo.
+                {% if resumo.erro %}Linhas com erro não serão importadas; corrija a planilha e envie de novo, ou importe só as linhas válidas.{% else %}Nenhum erro encontrado.{% endif %}
+            </p>
+            <div class="list-notice-actions">
+                <form method="post">{% csrf_token %}<input type="hidden" name="acao" value="cancelar"><button class="button button-secondary" type="submit">Cancelar e enviar outra</button></form>
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="acao" value="confirmar">
+                    <button class="button" type="submit" {% if not resumo.novo and not resumo.atualizar %}disabled{% endif %} data-loading-text="Importando…">
+                        <svg class="icon" aria-hidden="true"><use href="#icon-check"></use></svg>
+                        Importar {{ resumo.novo|add:resumo.atualizar }} cliente{{ resumo.novo|add:resumo.atualizar|pluralize }}
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <section class="panel">
+            <div class="table-wrap">
+                <table class="data-table data-table-stack import-table">
+                    <thead>
+                        <tr>
+                            <th>Linha</th>
+                            <th>Situação</th>
+                            <th>Cliente</th>
+                            <th>CPF / CNPJ</th>
+                            <th>Contato</th>
+                            <th>Endereço</th>
+                            <th>Observações</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in itens %}
+                            <tr class="{% if item.acao == 'erro' %}is-error{% endif %}">
+                                <td class="num" data-label="Linha">{{ item.linha }}</td>
+                                <td data-label="Situação">
+                                    {% if item.acao == "novo" %}<span class="badge badge-success">Novo</span>
+                                    {% elif item.acao == "atualizar" %}<span class="badge badge-info">Atualizar</span>
+                                    {% elif item.acao == "ignorar" %}<span class="badge badge-neutral">Já cadastrado</span>
+                                    {% else %}<span class="badge badge-danger">Erro</span>{% endif %}
+                                </td>
+                                <td data-label="Cliente"><strong>{{ item.dados.nome|default:"—" }}</strong>{% if item.dados.tipo_pessoa == "pf" %} <small class="muted">PF</small>{% elif item.dados.tipo_pessoa == "pj" %} <small class="muted">PJ</small>{% endif %}</td>
+                                <td class="num" data-label="CPF / CNPJ">{{ item.dados.documento|default:"—" }}</td>
+                                <td data-label="Contato">{{ item.dados.email|default:"" }}{% if item.dados.email and item.dados.telefone %}<br>{% endif %}{{ item.dados.telefone|default:"" }}{% if not item.dados.email and not item.dados.telefone %}—{% endif %}</td>
+                                <td data-label="Endereço">
+                                    {% if item.dados.endereco or item.dados.cidade %}
+                                        {{ item.dados.endereco }}{% if item.dados.bairro %} · {{ item.dados.bairro }}{% endif %}<br>
+                                        <small class="muted">{{ item.dados.cidade }}{% if item.dados.uf %}/{{ item.dados.uf }}{% endif %}{% if item.dados.cep %} · {{ item.dados.cep }}{% endif %}</small>
+                                    {% else %}—{% endif %}
+                                </td>
+                                <td data-label="Observações">
+                                    {% for erro in item.erros %}<div class="text-danger">{{ erro }}</div>{% endfor %}
+                                    {% for aviso in item.avisos %}<div class="muted">{{ aviso }}</div>{% endfor %}
+                                </td>
+                            </tr>
+                        {% empty %}
+                            <tr><td class="cell-full" colspan="7"><div class="empty-state"><strong>Nenhuma linha neste filtro</strong></div></td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    {% endif %}
+    <script>
+        document.querySelectorAll("[data-loading-text]").forEach((botao) => {
+            botao.form.addEventListener("submit", () => {
+                botao.disabled = true;
+                botao.textContent = botao.dataset.loadingText;
+            });
+        });
+    </script>
+{% endblock %}

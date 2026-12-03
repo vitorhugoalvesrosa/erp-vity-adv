@@ -44,6 +44,8 @@
             <a class="button button-secondary" href="{% url 'cobrancas' %}"><svg class="icon" aria-hidden="true"><use href="#icon-receivable"></use></svg> Cobranças emitidas</a>
             {% if perms.financeiro.change_contareceber %}<a class="button button-secondary" href="{% url 'conciliacao' %}"><svg class="icon" aria-hidden="true"><use href="#icon-download"></use></svg> Baixar pelo extrato (OFX)</a>{% endif %}
         </div>
+    {% elif active_module == "contas" and perms.crm.add_conta %}
+        <div class="list-notice-actions"><a class="button button-secondary" href="{% url 'clientes-importar' %}"><svg class="icon" aria-hidden="true"><use href="#icon-download"></use></svg> Importar planilha</a></div>
     {% elif active_module == "advogados" %}
         <div class="list-notice-actions"><a class="button button-secondary" href="{% url 'djen-consultas' %}"><svg class="icon" aria-hidden="true"><use href="#icon-search"></use></svg> Processos encontrados no DJEN</a></div>
     {% endif %}
