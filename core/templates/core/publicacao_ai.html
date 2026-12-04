@@ -121,7 +121,7 @@
                         <span>dias úteis</span>
                         <button class="button button-secondary" type="submit"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg> Adicionar</button>
                     </form>
-                    <p class="helptext">{% if teor.prazo_dias and not publicacao.prazo_ia_dias %}Preenchido com o prazo encontrado no texto (“{{ teor.prazo_texto }}”). {% endif %}Contado do dia seguinte à publicação ({{ publicacao.publicada_em|date:"d/m/Y" }}) em dias úteis, sem fins de semana, feriados nacionais, forenses, do estado{% if local_prazo.uf %} ({{ local_prazo.uf }}){% endif %} e do município{% if local_prazo.municipio %} ({{ local_prazo.municipio }}){% endif %} cadastrados, e sem a suspensão de 20/12 a 20/01. Confira atos do tribunal.</p>
+                    <p class="helptext">{% if teor.prazo_dias and not publicacao.prazo_ia_dias %}Preenchido com o prazo encontrado no texto (“{{ teor.prazo_texto }}”). {% endif %}Com {{ prazo_padrao }} dias: {{ contagem_prazo }}</p>
                     {% if not publicacao.processo %}
                         <p class="helptext">Processo ainda não cadastrado: o prazo e a tarefa podem ser criados agora e vinculados ao processo depois.</p>
                     {% endif %}
