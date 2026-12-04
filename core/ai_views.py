@@ -30,7 +30,7 @@ from .ai import (
 )
 from .configuration_forms import AIConfigurationForm
 from .models import AIConfiguration, AIUsageLog
-from juridico.feriados import local_da_publicacao
+from juridico.feriados import contar_da_publicacao, descrever_contagem
 
 from .publicacoes_views import aplicar_prazo, destino_seguro
 from .publicacoes_views import providencias_da_publicacao
@@ -205,7 +205,7 @@ def publicacao_ai(request, pk):
             "voltar": destino_seguro(request, reverse("record-list", args=["publicacoes"])),
             "can_add_prazo": request.user.has_perm("juridico.add_prazo"),
             "prazo_padrao": publicacao.prazo_ia_dias or teor["prazo_dias"] or 15,
-            "local_prazo": local_da_publicacao(publicacao),
+            "contagem_prazo": _texto_contagem_padrao(publicacao, publicacao.prazo_ia_dias or teor["prazo_dias"] or 15),
             "teor": teor,
             "titulo": titulo_legivel(publicacao.titulo),
             "cadastrar_processo": cadastrar_processo,
@@ -217,6 +217,11 @@ def publicacao_ai(request, pk):
             "providencias": providencias_da_publicacao(publicacao),
         },
     )
+
+
+def _texto_contagem_padrao(publicacao, dias):
+    contagem, local = contar_da_publicacao(publicacao, dias)
+    return descrever_contagem(local, contagem)
 
 
 @login_required
