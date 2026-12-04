@@ -500,6 +500,33 @@ class PublicacaoForm(ERPModelForm):
             "urgente",
             "conteudo",
         )
+        help_texts = {
+            "disponibilizada_em": "Dia em que o ato saiu no diário eletrônico.",
+            "publicada_em": "Em branco: o 1º dia útil após a disponibilização (CPC art. 224, § 2º; Lei 11.419/2006).",
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["publicada_em"].required = False
+
+    def clean(self):
+        dados = super().clean()
+        if not dados.get("publicada_em"):
+            disponibilizada = dados.get("disponibilizada_em")
+            if not disponibilizada:
+                self.add_error("publicada_em", "Informe a data da publicação ou a da disponibilização no diário.")
+                return dados
+            from juridico.feriados import Calendario, local_do_processo
+
+            processo = dados.get("processo")
+            local = local_do_processo(
+                numero_cnj=processo.numero_cnj if processo else "",
+                tribunal=(processo.tribunal if processo else "") or dados.get("tribunal", ""),
+                orgao=dados.get("orgao", ""),
+            )
+            dados["publicada_em"] = Calendario(local, suspensao=False).somar(disponibilizada, 1)[0]
+            self.instance.publicada_em = dados["publicada_em"]
+        return dados
 
 
 class AudienciaForm(ERPModelForm):
