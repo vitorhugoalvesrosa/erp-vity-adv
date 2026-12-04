@@ -19,19 +19,20 @@ UFS = [
 ]
 
 
-def somar_dias_uteis(inicio, dias):
-    """Conta `dias` úteis a partir do dia seguinte a `inicio` (só pula sábado e domingo, não feriados)."""
-    data = inicio
-    while dias > 0:
-        data += datetime.timedelta(days=1)
-        if data.weekday() < 5:
-            dias -= 1
-    return data
+def somar_dias_uteis(inicio, dias, local=None):
+    """Conta `dias` úteis a partir do dia seguinte a `inicio`, pulando fins de semana, feriados
+    (nacionais, forenses, do estado e do município do `local`) e a suspensão de 20/12 a 20/01."""
+    from .feriados import Calendario
+
+    return Calendario(local).somar(inicio, dias)[0]
 
 
-def proximo_dia_util(data):
-    """Dia útil seguinte: a publicação no DJEN conta do primeiro dia útil após a disponibilização."""
-    return somar_dias_uteis(data, 1)
+def proximo_dia_util(data, local=None):
+    """Dia útil seguinte: a publicação no DJEN conta do primeiro dia útil após a disponibilização
+    (aqui sem a suspensão de fim de ano, que só afeta a contagem dos prazos)."""
+    from .feriados import Calendario
+
+    return Calendario(local, suspensao=False).somar(data, 1)[0]
 
 
 def somente_digitos(valor):
@@ -940,3 +941,65 @@ def vincular_tratamentos(publicacoes, processo_id):
     """Prazos e tarefas criados sem processo passam para o processo quando a publicação é vinculada."""
     Prazo.objects.filter(processo__isnull=True, publicacao__in=publicacoes).update(processo_id=processo_id)
     Tarefa.objects.filter(processo__isnull=True, publicacao__in=publicacoes).update(processo_id=processo_id)
+
+
+class FeriadoCadastrado(models.Model):
+    """Feriado municipal (ou outro dia sem expediente) cadastrado pelo escritório.
+
+    Os nacionais, forenses e estaduais por lei já estão no sistema (juridico/feriados.py).
+    """
+
+    class Repeticao(models.TextChoices):
+        ANUAL = "anual", "Todo ano na mesma data"
+        PASCOA = "pascoa", "Data móvel (dias a partir da Páscoa)"
+        UNICA = "unica", "Só nesta data (um ano)"
+
+    nome = models.CharField("Nome", max_length=120)
+    uf = models.CharField("UF", max_length=2, choices=UFS, blank=True, help_text="Em branco: vale para todo o país.")
+    municipio = models.CharField(
+        "Município / comarca", max_length=120, blank=True, help_text="Em branco: vale para todo o estado."
+    )
+    repeticao = models.CharField("Repete", max_length=10, choices=Repeticao.choices, default=Repeticao.ANUAL)
+    data = models.DateField("Data", null=True, blank=True, help_text="Para 'todo ano', vale o dia e o mês.")
+    dias_apos_pascoa = models.SmallIntegerField(
+        "Dias após a Páscoa", null=True, blank=True, help_text="Ex.: -2 Sexta-feira Santa, 60 Corpus Christi."
+    )
+    fundamento = models.CharField(
+        "Lei / ato", max_length=255, blank=True, help_text="Ex.: Lei municipal 1.234/2001 ou Ato do tribunal."
+    )
+    ativo = models.BooleanField("Ativo", default=True)
+    criado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["uf", "municipio", "data", "nome"]
+        verbose_name = "Feriado cadastrado"
+        verbose_name_plural = "Feriados cadastrados"
+
+    def __str__(self):
+        local = " / ".join(p for p in (self.municipio, self.uf) if p) or "Brasil"
+        return f"{self.nome} ({local})"
+
+    def clean(self):
+        if self.municipio and not self.uf:
+            raise ValidationError({"uf": "Informe a UF do município."})
+        if self.repeticao == self.Repeticao.PASCOA:
+            if self.dias_apos_pascoa is None:
+                raise ValidationError({"dias_apos_pascoa": "Informe quantos dias após a Páscoa (negativo para antes)."})
+        elif not self.data:
+            raise ValidationError({"data": "Informe a data."})
+        self.municipio = " ".join(self.municipio.split())
+
+    def data_no_ano(self, ano):
+        if self.repeticao == self.Repeticao.PASCOA:
+            if self.dias_apos_pascoa is None:
+                return None
+            from .feriados import pascoa
+
+            return pascoa(ano) + datetime.timedelta(days=self.dias_apos_pascoa)
+        if not self.data:
+            return None
+        if self.repeticao == self.Repeticao.UNICA:
+            return self.data if self.data.year == ano else None
+        if (self.data.month, self.data.day) == (2, 29) and not calendar.isleap(ano):
+            return None
+        return self.data.replace(year=ano)
