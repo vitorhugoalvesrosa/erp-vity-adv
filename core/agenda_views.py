@@ -15,6 +15,7 @@ from django.views.decorators.http import require_POST
 
 from juridico.models import Audiencia, Prazo, Tarefa
 
+from . import relatorios
 from .relatorios import Relatorio, limite_de_linhas, resposta_relatorio
 
 VISOES = (("lista", "Lista"), ("dia", "Dia"), ("semana", "Semana"), ("mes", "Mês"))

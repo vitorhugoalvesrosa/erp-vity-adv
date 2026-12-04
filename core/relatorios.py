@@ -380,3 +380,35 @@ def resposta_relatorio(relatorio, formato):
 
 def limite_de_linhas(formato):
     return MAX_LINHAS.get(formato, MAX_LINHAS["pdf"])
+
+
+# ---------------------------------------------------------------- Compatibilidade com as telas trazidas do DEV
+# Agenda da equipe e Feriados exportam pela própria página (?exportar=xlsx|pdf).
+
+
+def formato_pedido(request):
+    formato = request.GET.get("exportar", "")
+    return formato if formato in FORMATOS else None
+
+
+def filtros_usados(*pares):
+    """Só os filtros preenchidos, no formato "Rótulo: valor" usado no cabeçalho do relatório."""
+    return [f"{rotulo}: {valor}" for rotulo, valor in pares if valor not in (None, "", [], ())]
+
+
+def exportar(request, titulo, colunas, linhas, filtros=(), total=None):
+    formato = formato_pedido(request)
+    linhas = list(linhas)
+    limite = limite_de_linhas(formato)
+    if len(linhas) > limite:
+        total = total or len(linhas)
+        linhas = linhas[:limite]
+    relatorio = Relatorio(
+        titulo=titulo,
+        colunas=list(colunas),
+        linhas=linhas,
+        filtros=list(filtros),
+        usuario=request.user,
+        total_registros=total,
+    )
+    return resposta_relatorio(relatorio, formato)
