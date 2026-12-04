@@ -205,7 +205,7 @@ class RitosTests(TestCase):
         )
         self.assertContains(resposta, "dias corridos")
         prazo = Prazo.objects.get(publicacao=pub)
-        self.assertEqual(prazo.data_vencimento, date(2026, 4, 24))
+        self.assertEqual(prazo.data_vencimento, date(2026, 4, 27))  # 24/04/2026 suspenso no TJRJ
         self.assertIn("CPP art. 798", prazo.observacoes)
 
     def test_publicacao_calculada_pela_disponibilizacao(self):
