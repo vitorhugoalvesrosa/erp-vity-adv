@@ -7582,3 +7582,12 @@ a.pub-chip {
     padding-bottom: 8px;
     font-size: 14px;
 }
+
+/* ---------- Exportar (Agenda da equipe, Feriados) ---------- */
+
+.exportar {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
