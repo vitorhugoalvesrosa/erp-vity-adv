@@ -260,7 +260,7 @@ class PublicacaoAITests(AIBaseTestCase):
 
         tarefa = criar_tarefa_sugerida(self.publicacao, self.manager)
         self.assertEqual(tarefa.titulo, "Elaborar contestação")
-        self.assertEqual(tarefa.vencimento, date(2026, 12, 11))  # 15 dias úteis a partir de seg 23/11 (CPC art. 224)
+        self.assertEqual(tarefa.vencimento, date(2026, 12, 14))  # 15 dias úteis a partir de seg 23/11 (CPC art. 224), sem o Dia da Justiça (08/12) no TJRJ
         self.assertEqual(tarefa.prioridade, Tarefa.Prioridade.URGENTE)
         self.assertIn("dias úteis", tarefa.descricao)
 
