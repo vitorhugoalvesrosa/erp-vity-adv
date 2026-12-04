@@ -7440,6 +7440,9 @@ mark.pub-prazo {
 .doc-tags {
     display: flex;
     flex-wrap: wrap;
+    gap: 4px;
+    margin: 2px 0;
+}
 
 .pub-origem-teor {
     margin-top: 8px;
@@ -7475,7 +7478,7 @@ a.pub-chip {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    margin: 2px 0;
+    text-decoration: none;
 }
 
 .doc-actions {
