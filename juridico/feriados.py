@@ -355,9 +355,112 @@ def local_da_publicacao(publicacao):
     )
 
 
-def descrever_contagem(local, dias, vencimento, pulados):
-    """Texto curto para as observações do prazo."""
-    partes = [f"{dias} dias úteis contados do dia seguinte à publicação"]
+# Classes e assuntos que indicam processo penal (contagem em dias corridos, CPP art. 798).
+PENAL = re.compile(
+    r"\b(acao penal|penal|criminal|crime|inquerito|habeas corpus|execucao da pena|termo circunstanciado|"
+    r"juri|contravencao|medidas? protetivas?|maria da penha|transacao penal|carta testemunhavel)\b"
+)
+
+
+def e_penal(publicacao):
+    """Processo penal: área Criminal no cadastro ou classe/assunto penal na publicação."""
+    from .teor import estruturar_teor
+
+    processo = publicacao.processo
+    if processo and processo.area == "criminal":
+        return True
+    cabecalho = estruturar_teor(publicacao.conteudo or "")["cabecalho"]
+    texto = " ".join([publicacao.titulo or "", publicacao.tipo_comunicacao or "", *cabecalho[1:3]])
+    return bool(PENAL.search(normalizar(texto)))
+
+
+@dataclass
+class Contagem:
+    """As etapas do prazo: disponibilização, publicação, início e vencimento."""
+
+    dias: int
+    penal: bool
+    publicacao: datetime.date
+    inicio: datetime.date
+    vencimento: datetime.date
+    disponibilizacao: datetime.date = None
+    pulados: list = field(default_factory=list)
+    prorrogado_de: datetime.date = None
+
+
+def contar_prazo(calendario, publicacao, dias, penal=False, disponibilizacao=None):
+    """Conta o prazo a partir da data de publicação.
+
+    Cível e demais (CPC art. 224 e 219): exclui o dia da publicação; o prazo começa no primeiro dia útil
+    seguinte e corre só em dias úteis; inclui o dia do vencimento.
+    Penal (CPP art. 798): começa no primeiro dia útil seguinte à publicação (Súmula 310 do STF) e corre em
+    dias corridos; o vencimento em dia sem expediente passa para o primeiro dia útil (art. 798, § 3º).
+    Nos dois, de 20/12 a 20/01 o prazo fica suspenso (CPC art. 220; CPP art. 798-A).
+    """
+    dias = max(int(dias), 1)
+    um_dia = datetime.timedelta(days=1)
+    inicio = publicacao + um_dia
+    while not calendario.dia_util(inicio):
+        inicio += um_dia
+    if not penal:
+        vencimento, pulados = calendario.somar(publicacao, dias)
+        return Contagem(dias, False, publicacao, inicio, vencimento, disponibilizacao, pulados)
+
+    data, contados = inicio, 1
+    while contados < dias:
+        data += um_dia
+        if calendario.suspensao and suspensao_fim_de_ano(data):
+            continue
+        contados += 1
+    prorrogado_de = None
+    if not calendario.dia_util(data):
+        prorrogado_de = data
+        while not calendario.dia_util(data):
+            data += um_dia
+    pulados = []
+    atual = publicacao + um_dia
+    while atual <= data:
+        f = calendario.feriado(atual)
+        if f and atual.weekday() < 5:
+            pulados.append(f)
+        atual += um_dia
+    return Contagem(dias, True, publicacao, inicio, data, disponibilizacao, pulados, prorrogado_de)
+
+
+def contar_da_publicacao(publicacao, dias):
+    """(Contagem, Local) do prazo de uma publicação, com os feriados do local e o rito (cível ou penal)."""
+    local = local_da_publicacao(publicacao)
+    contagem = contar_prazo(
+        Calendario(local), publicacao.publicada_em, dias, penal=e_penal(publicacao),
+        disponibilizacao=publicacao.disponibilizada_em,
+    )
+    return contagem, local
+
+
+def descrever_contagem(local, contagem):
+    """Texto das etapas do prazo, para as observações e o formulário."""
+    etapas = []
+    if contagem.disponibilizacao and contagem.disponibilizacao != contagem.publicacao:
+        etapas.append(f"Disponibilizada em {contagem.disponibilizacao:%d/%m/%Y}")
+        etapas.append(f"publicada em {contagem.publicacao:%d/%m/%Y} (1º dia útil seguinte, CPC art. 224, § 2º)")
+    else:
+        etapas.append(f"Publicada em {contagem.publicacao:%d/%m/%Y}")
+    if contagem.penal:
+        etapas.append(
+            f"prazo penal de {contagem.dias} dias corridos (CPP art. 798) começa em {contagem.inicio:%d/%m/%Y} "
+            "(1º dia útil após a publicação; Súmula 310 do STF)"
+        )
+    else:
+        etapas.append(
+            f"prazo de {contagem.dias} dias úteis começa em {contagem.inicio:%d/%m/%Y} "
+            "(1º dia útil após a publicação, CPC art. 224, § 3º)"
+        )
+    texto = "; ".join(etapas) + f" e vence em {contagem.vencimento:%d/%m/%Y}."
+    if contagem.prorrogado_de:
+        texto += (
+            f" O {contagem.dias}º dia caiu em {contagem.prorrogado_de:%d/%m/%Y}, sem expediente: "
+            "vencimento passa para o 1º dia útil (CPP art. 798, § 3º)."
+        )
     base = "feriados nacionais e forenses"
     if local.uf:
         base += f", do estado ({local.uf})"
@@ -365,8 +468,14 @@ def descrever_contagem(local, dias, vencimento, pulados):
         base += f" e do município ({local.municipio}, se cadastrados)"
     if local.federal:
         base += ", Lei 5.010/1966 (Justiça Federal)"
-    partes.append(f"considerando {base} e a suspensão de 20/12 a 20/01 (CPC art. 220)")
-    texto = ", ".join(partes) + f": vence em {vencimento:%d/%m/%Y}."
-    if pulados:
-        texto += " Feriados no período: " + "; ".join(f"{f.data:%d/%m} {f.nome}" for f in pulados) + "."
+    texto += f" Considera {base}"
+    if contagem.penal:
+        texto += (
+            " e a suspensão de 20/12 a 20/01 (CPP art. 798-A), que não vale para réu preso, Lei Maria da Penha "
+            "e medidas urgentes."
+        )
+    else:
+        texto += " e a suspensão de 20/12 a 20/01 (CPC art. 220)."
+    if contagem.pulados:
+        texto += " Feriados no período: " + "; ".join(f"{f.data:%d/%m} {f.nome}" for f in contagem.pulados) + "."
     return texto + " Confira atos do tribunal que suspendam o expediente."
