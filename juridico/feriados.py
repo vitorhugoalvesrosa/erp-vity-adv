@@ -550,7 +550,7 @@ def descrever_contagem(local, contagem):
         base += f" e do município ({local.municipio}, se cadastrados)"
     if local.federal:
         base += ", Lei 5.010/1966 (Justiça Federal)"
-    if local.estadual and judiciario_estadual(vencimento.year, local.uf):
+    if local.estadual and judiciario_estadual(contagem.vencimento.year, local.uf):
         base += f", a lei de organização judiciária do {local.uf}"
     if local.tribunal:
         base += f", os atos de suspensão do {local.tribunal} cadastrados"
