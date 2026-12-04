@@ -40,11 +40,14 @@ class PublicacaoProvidenciaTests(TestCase):
         return reverse("publicacao-providencia", args=[(publicacao or self.publicacao).pk]) + f"?tipo={tipo}"
 
     def test_formulario_vem_preenchido(self):
-        form = self.client.get(self.url()).context["form"]
+        response = self.client.get(self.url())
+        form = response.context["form"]
         self.assertEqual(form.initial["processo"], self.processo.pk)
         self.assertEqual(form.initial["responsavel"], self.responsavel.pk)
         self.assertEqual(form.initial["titulo"], "Tratar publicação: Intimação para manifestação")
-        self.assertIn("se manifestar em 15 dias", form.initial["descricao"])
+        # A descrição vem em branco (campo novo); o teor fica no alto da página, só para consulta.
+        self.assertEqual(form.initial["descricao"], "")
+        self.assertContains(response, "se manifestar em 15 dias")
         self.assertEqual(form.initial["prioridade"], Tarefa.Prioridade.ALTA)
 
     def test_usa_sugestao_da_ia_quando_existe(self):

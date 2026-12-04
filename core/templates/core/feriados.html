@@ -1,0 +1,87 @@
+{% extends "core/base.html" %}
+{% load relatorios %}
+
+{% block content %}
+    <header class="page-heading">
+        <div>
+            <p class="eyebrow">Jurídico · Prazos</p>
+            <h1>Feriados de {{ ano }}</h1>
+            <p>Datas que não contam como dia útil no cálculo dos prazos{% if local.uf %} em {{ local }}{% endif %}, com a lei de cada uma. De 20/12 a 20/01 os prazos ficam suspensos (CPC, art. 220).</p>
+        </div>
+        <div class="page-heading-actions">
+            {% botoes_exportar %}
+            <form method="post" action="{% url 'feriados-conferir' %}">
+                {% csrf_token %}
+                <input type="hidden" name="ano" value="{{ ano }}">
+                <button class="button button-secondary" type="submit">Conferir com a BrasilAPI</button>
+            </form>
+            {% if can_add %}<a class="button" href="{% url 'record-create' module='feriados' %}"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg> Cadastrar feriado</a>{% endif %}
+        </div>
+    </header>
+
+    <form class="panel feriados-filtros" method="get">
+        <div class="form-field">
+            <label for="f-ano">Ano</label>
+            <select class="form-control" id="f-ano" name="ano" onchange="this.form.submit()">
+                {% for a in anos %}<option value="{{ a }}"{% if a == ano %} selected{% endif %}>{{ a }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="form-field">
+            <label for="f-uf">Estado</label>
+            <select class="form-control" id="f-uf" name="uf" onchange="this.form.municipio.value='';this.form.submit()">
+                <option value="">Só nacionais</option>
+                {% for uf in ufs %}<option value="{{ uf }}"{% if uf == local.uf %} selected{% endif %}>{{ uf }}</option>{% endfor %}
+            </select>
+        </div>
+        {% if local.uf %}
+            <div class="form-field">
+                <label for="f-municipio">Município / comarca</label>
+                <input class="form-control" id="f-municipio" name="municipio" list="municipios" value="{{ local.municipio }}" placeholder="Ex.: {{ municipios.0 }}">
+                <datalist id="municipios">{% for m in municipios %}<option value="{{ m }}">{% endfor %}</datalist>
+            </div>
+        {% endif %}
+        <label class="feriados-federal"><input class="form-checkbox" type="checkbox" name="federal" value="1"{% if local.federal %} checked{% endif %} onchange="this.form.submit()"> Justiça Federal / tribunais superiores</label>
+        <button class="button button-secondary" type="submit">Ver</button>
+    </form>
+
+    {% if sem_municipais %}
+        <p class="notice notice-warning">Nenhum feriado municipal cadastrado para {{ local.municipio }}. Consulte a lei municipal ou o calendário do tribunal e cadastre as datas para que entrem no cálculo.</p>
+    {% endif %}
+
+    <section class="panel">
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead><tr><th>Data</th><th>Dia</th><th>Feriado</th><th>Abrangência</th><th>Lei / fundamento</th></tr></thead>
+                <tbody>
+                    {% for item in feriados %}
+                        <tr{% if item.fim_de_semana %} class="muted"{% endif %}>
+                            <td class="num">{{ item.f.data|date:"d/m/Y" }}</td>
+                            <td>{{ item.dia }}{% if item.fim_de_semana %} <small>(já não conta)</small>{% endif %}</td>
+                            <td>{{ item.f.nome }}</td>
+                            <td><span class="badge {% if item.f.abrangencia == 'municipal' %}badge-info{% elif item.f.abrangencia == 'estadual' %}badge-warning{% else %}badge-neutral{% endif %}">{{ item.rotulo }}</span></td>
+                            <td>{{ item.f.fundamento|default:"—" }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p class="helptext">Nacionais por lei federal; forenses pelo CPC (art. 216) e, na Justiça Federal, pela Lei 5.010/1966; estaduais pela lei ou Constituição de cada estado. Pontos facultativos não entram. Atos do tribunal que suspendam o expediente (falta de energia, sistema fora do ar) devem ser cadastrados.</p>
+    </section>
+
+    <section class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Cadastrados pelo escritório{% if local.uf %} em {{ local.uf }}{% endif %}</h2>
+                <p>Feriados municipais e outros dias sem expediente.</p>
+            </div>
+            <a class="text-link" href="{% url 'record-list' module='feriados' %}">Ver todos</a>
+        </div>
+        <ul class="mini-list">
+            {% for c in cadastrados %}
+                <li><span><strong>{% if can_change %}<a class="text-link" href="{% url 'record-edit' module='feriados' pk=c.pk %}">{{ c.nome }}</a>{% else %}{{ c.nome }}{% endif %}</strong><small>{{ c.municipio|default:"Todo o estado" }} · {{ c.get_repeticao_display }}{% if c.fundamento %} · {{ c.fundamento }}{% endif %}{% if not c.ativo %} · inativo{% endif %}</small></span><time class="num">{% if c.data %}{{ c.data|date:"d/m" }}{% else %}Páscoa {{ c.dias_apos_pascoa|stringformat:"+d" }}{% endif %}</time></li>
+            {% empty %}
+                <li class="muted">Nada cadastrado{% if local.uf %} para {{ local.uf }}{% endif %}.</li>
+            {% endfor %}
+        </ul>
+    </section>
+{% endblock %}

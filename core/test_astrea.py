@@ -145,12 +145,12 @@ class KanbanTests(AstreaBase):
         self.client.force_login(self.operator)
         self.assertEqual(self.client.post(reverse("kanban-mover", args=[tarefa.pk]), {"status": "concluida"}).status_code, 403)
 
-    def test_only_my_tasks_by_default(self):
+    def test_gestor_ve_todas_por_padrao(self):
         outro = get_user_model().objects.create_user("outro")
         Tarefa.objects.create(titulo="Tarefa do outro", responsavel=outro)
         self.client.force_login(self.manager)
-        self.assertNotContains(self.client.get(reverse("kanban")), "Tarefa do outro")
-        self.assertContains(self.client.get(reverse("kanban") + "?escopo=todas"), "Tarefa do outro")
+        self.assertContains(self.client.get(reverse("kanban")), "Tarefa do outro")
+        self.assertNotContains(self.client.get(reverse("kanban") + "?escopo=minhas"), "Tarefa do outro")
 
 
 class FinanceiroProcessoTests(AstreaBase):

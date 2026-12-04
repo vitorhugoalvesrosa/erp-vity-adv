@@ -3,6 +3,7 @@ from django.urls import path
 from . import (
     advogados_views,
     agenda_views,
+    feriados_views,
     anexos_views,
     assinaturas_views,
     cep_views,
@@ -68,6 +69,8 @@ urlpatterns = [
     path("pecas/<int:pk>/", juridico_views.peca_detalhe, name="peca-detalhe"),
     path("pecas/<int:pk>/docx/", juridico_views.peca_docx, name="peca-docx"),
     path("agenda/", agenda_views.agenda, name="agenda"),
+    path("agenda/feriados/", feriados_views.calendario, name="feriados"),
+    path("agenda/feriados/conferir/", feriados_views.conferir, name="feriados-conferir"),
     path("agenda/<str:tipo>/<int:pk>/concluir/", agenda_views.concluir, name="agenda-concluir"),
     path("agenda/relatorio.<str:formato>", agenda_views.agenda_relatorio, name="agenda-relatorio"),
     path("jurisprudencia/", jurisprudencia_views.jurisprudencia, name="jurisprudencia"),

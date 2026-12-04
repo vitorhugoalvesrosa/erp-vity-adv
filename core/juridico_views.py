@@ -162,7 +162,10 @@ def peca_docx(request, pk):
 @login_required
 def kanban(request):
     _require(request, "juridico.view_tarefa")
-    escopo = request.GET.get("escopo", "minhas")
+    from .agenda_views import e_gestor
+
+    # Administradores e gerentes abrem o quadro com as tarefas de toda a equipe.
+    escopo = request.GET.get("escopo") or ("todas" if e_gestor(request.user) else "minhas")
     tarefas = Tarefa.objects.select_related("processo", "responsavel").exclude(
         status=Tarefa.Status.CANCELADA
     )

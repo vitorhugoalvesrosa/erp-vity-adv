@@ -15,7 +15,8 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from juridico.models import Prazo, Publicacao, Tarefa, somar_dias_uteis
+from juridico.models import Prazo, Publicacao, Tarefa
+from juridico.teor import estruturar_teor, titulo_legivel
 
 from .forms import PrazoForm, TarefaForm
 
@@ -67,14 +68,25 @@ def kpis():
     }
 
 
+def vencimento_da_publicacao(publicacao, dias):
+    """(vencimento, local, feriados pulados) contando dias úteis do dia seguinte à publicação."""
+    from juridico.feriados import Calendario, local_da_publicacao
+
+    local = local_da_publicacao(publicacao)
+    vencimento, pulados = Calendario(local).somar(publicacao.publicada_em, dias)
+    return vencimento, local, pulados
+
+
 def criar_prazo(publicacao, dias, responsavel):
-    """Prazo em dias úteis contados do dia seguinte à publicação (sem feriados: confira)."""
-    vencimento = somar_dias_uteis(publicacao.publicada_em, dias)
+    """Prazo em dias úteis contados do dia seguinte à publicação, com os feriados do local do processo."""
+    from juridico.feriados import descrever_contagem
+
+    vencimento, local, pulados = vencimento_da_publicacao(publicacao, dias)
     titulo = publicacao.providencia_ia or f"Prazo de {dias} dias — {publicacao.tipo_comunicacao or publicacao.titulo}"
     observacoes = (
         f"Criado a partir da publicação de {publicacao.publicada_em:%d/%m/%Y} ({publicacao.tribunal}"
         f"{' · ' + publicacao.orgao if publicacao.orgao else ''}). "
-        f"{dias} dias úteis contados do dia seguinte à publicação, sem considerar feriados e suspensões: confira."
+        + descrever_contagem(local, dias, vencimento, pulados)
     )
     if publicacao.prazo_ia_fundamento:
         observacoes += f"\nFundamento sugerido: {publicacao.prazo_ia_fundamento}"
@@ -254,22 +266,24 @@ class _MarcarTratada(forms.Form):
     )
 
 
-def _texto_origem(publicacao):
-    cabecalho = (
-        f"Publicação de {publicacao.publicada_em:%d/%m/%Y} ({publicacao.tribunal}): {publicacao.titulo}"
-    )
-    corpo = publicacao.resumo_ia or publicacao.conteudo
-    if len(corpo) > 1500:
-        corpo = corpo[:1500].rsplit(" ", 1)[0] + "…"
-    return f"{cabecalho}\n\n{corpo}"
+def _texto_contagem(publicacao):
+    """Explica, no formulário, como o vencimento sugerido foi contado."""
+    from juridico.feriados import descrever_contagem
+
+    teor = estruturar_teor(publicacao.conteudo, oab_destaque=publicacao.monitoramento)
+    dias = publicacao.prazo_ia_dias or teor["prazo_dias"]
+    if not dias:
+        return "Sem prazo identificado na publicação: informe o vencimento."
+    vencimento, local, pulados = vencimento_da_publicacao(publicacao, dias)
+    return descrever_contagem(local, dias, vencimento, pulados)
 
 
 def _iniciais(publicacao, tipo, usuario):
     processo = publicacao.processo
     titulo = publicacao.providencia_ia or f"Tratar publicação: {publicacao.titulo}"
-    vencimento = None
-    if publicacao.prazo_ia_dias:
-        vencimento = somar_dias_uteis(publicacao.publicada_em, publicacao.prazo_ia_dias)
+    teor = estruturar_teor(publicacao.conteudo, oab_destaque=publicacao.monitoramento)
+    dias = publicacao.prazo_ia_dias or teor["prazo_dias"]
+    vencimento = vencimento_da_publicacao(publicacao, dias)[0] if dias else None
     iniciais = {
         "processo": processo.pk if processo else None,
         "titulo": titulo[:255],
@@ -279,13 +293,14 @@ def _iniciais(publicacao, tipo, usuario):
         urgente = publicacao.urgente or publicacao.urgente_ia
         iniciais.update(
             {
-                "descricao": _texto_origem(publicacao),
+                # A descrição é um campo novo, em branco: o teor fica no alto da página, só para consulta.
+                "descricao": "",
                 "prioridade": Tarefa.Prioridade.URGENTE if urgente else Tarefa.Prioridade.ALTA,
                 "vencimento": vencimento,
             }
         )
     else:
-        iniciais.update({"observacoes": _texto_origem(publicacao), "data_vencimento": vencimento})
+        iniciais.update({"observacoes": "", "data_vencimento": vencimento})
     return iniciais
 
 
@@ -346,6 +361,9 @@ def publicacao_providencia(request, pk):
             "page_title": f"Nov{'a' if tipo == 'tarefa' else 'o'} {config['rotulo']} da publicação",
             "active_module": "publicacoes",
             "publicacao": publicacao,
+            "titulo_publicacao": titulo_legivel(publicacao.titulo),
+            "teor": estruturar_teor(publicacao.conteudo, oab_destaque=publicacao.monitoramento),
+            "contagem": _texto_contagem(publicacao),
             "tipo": tipo,
             "form": form,
             "extra": extra,
@@ -364,7 +382,6 @@ def providencias_da_publicacao(publicacao):
     for item in prazos:
         item.tipo = "prazo"
     return tarefas + prazos
-
 
 
 @login_required

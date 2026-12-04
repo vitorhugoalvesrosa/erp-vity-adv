@@ -17,6 +17,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
+from .feriados import Calendario, local_do_processo
 from .teor import limpar_teor
 from .models import (
     Advogado,
@@ -24,9 +25,18 @@ from .models import (
     ProcessoEncontrado,
     Publicacao,
     PublicacaoDJEN,
-    proximo_dia_util,
     somente_digitos,
 )
+
+def _publicacao_em(calendarios, disponibilizacao, digitos, tribunal):
+    """Publicação = primeiro dia útil após a disponibilização (Lei 11.419/2006, art. 4º, § 3º),
+    com os feriados nacionais, forenses e do estado do tribunal."""
+    local = local_do_processo(numero_cnj=digitos, tribunal=str(tribunal or ""))
+    chave = (local.uf, local.federal)
+    if chave not in calendarios:
+        calendarios[chave] = Calendario(local, suspensao=False)
+    return calendarios[chave].somar(disponibilizacao, 1)[0]
+
 
 URL_OFICIAL = "https://comunicaapi.pje.jus.br/api/v1/comunicacao"
 POR_PAGINA = 100
@@ -255,6 +265,7 @@ def salvar_publicacoes(itens, advogado, processos_por_digitos):
     """Grava cada comunicação do DJEN como publicação não tratada. Devolve quantas eram novas."""
     novas = []
     vistos = set()
+    calendarios = {}
     for item in itens:
         if not isinstance(item, dict):
             continue
@@ -282,7 +293,7 @@ def salvar_publicacoes(itens, advogado, processos_por_digitos):
                 titulo=(" · ".join(filter(None, [tipo or "Comunicação", classe])))[:255],
                 conteudo=texto or "Publicação sem texto no DJEN. Abra o inteiro teor.",
                 disponibilizada_em=data,
-                publicada_em=proximo_dia_util(data),
+                publicada_em=_publicacao_em(calendarios, data, digitos, item.get("siglaTribunal")),
                 link=link[:500] if link.startswith("https://") else "",
             )
         )

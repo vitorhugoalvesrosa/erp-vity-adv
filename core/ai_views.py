@@ -30,6 +30,8 @@ from .ai import (
 )
 from .configuration_forms import AIConfigurationForm
 from .models import AIConfiguration, AIUsageLog
+from juridico.feriados import local_da_publicacao
+
 from .publicacoes_views import aplicar_prazo, destino_seguro
 from .publicacoes_views import providencias_da_publicacao
 from .secure_storage import decrypt_text
@@ -203,6 +205,7 @@ def publicacao_ai(request, pk):
             "voltar": destino_seguro(request, reverse("record-list", args=["publicacoes"])),
             "can_add_prazo": request.user.has_perm("juridico.add_prazo"),
             "prazo_padrao": publicacao.prazo_ia_dias or teor["prazo_dias"] or 15,
+            "local_prazo": local_da_publicacao(publicacao),
             "teor": teor,
             "titulo": titulo_legivel(publicacao.titulo),
             "cadastrar_processo": cadastrar_processo,

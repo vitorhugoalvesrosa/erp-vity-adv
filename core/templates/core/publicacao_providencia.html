@@ -15,6 +15,18 @@
         </div>
     </header>
 
+    <section class="panel pub-origem">
+        <details class="pub-origem-teor" open>
+            <summary>Teor da publicação <small class="muted">(só para consulta)</small></summary>
+            <div class="pub-origem-texto">
+                {% if publicacao.resumo_ia %}<p><strong>Resumo da IA:</strong> {{ publicacao.resumo_ia }}</p>{% endif %}
+                {% for paragrafo in teor.paragrafos %}<p>{{ paragrafo }}</p>{% empty %}<p class="muted">Publicação sem texto.</p>{% endfor %}
+            </div>
+        </details>
+        {% if contagem %}<p class="helptext">{{ contagem }}</p>{% endif %}
+    </section>
+
+
     {% if pode_tarefa and pode_prazo %}
         <nav class="segmented" aria-label="O que criar">
             <a {% if tipo == "tarefa" %}class="is-active" aria-current="page"{% endif %} href="?tipo=tarefa">Tarefa</a>

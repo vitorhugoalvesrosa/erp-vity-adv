@@ -5,7 +5,7 @@
         <div>
             <p class="eyebrow">Jurídico · Agenda</p>
             <h1>{{ titulo_periodo }}</h1>
-            <p>{% if visao == "lista" %}{{ total_lista }} pendência{{ total_lista|pluralize }}: o que está em atraso, hoje e nos próximos dias.{% else %}{{ total }} compromisso{{ total|pluralize }} no período: audiências, prazos e tarefas.{% endif %}</p>
+            <p>{% if visao == "equipe" %}Tarefas e prazos de toda a equipe: o que foi feito, o que está sendo feito e o que está atrasado.{% elif visao == "lista" %}{{ total_lista }} pendência{{ total_lista|pluralize }}: o que está em atraso, hoje e nos próximos dias.{% else %}{{ total }} compromisso{{ total|pluralize }} no período: audiências, prazos e tarefas.{% endif %}</p>
         </div>
         <div class="page-heading-actions">
             {% url 'agenda-relatorio' formato='xlsx' as rel_xlsx %}{% url 'agenda-relatorio' formato='pdf' as rel_pdf %}
@@ -26,7 +26,14 @@
                 <button class="button {% if valor == visao %}{% else %}button-secondary{% endif %}" type="submit" name="visao" value="{{ valor }}"{% if valor == visao %} aria-pressed="true"{% endif %}>{{ rotulo }}{% if valor == "lista" and em_atraso %} <span class="agenda-atraso-count">{{ em_atraso }}</span>{% endif %}</button>
             {% endfor %}
         </div>
-        {% if visao == "lista" %}
+        {% if visao == "equipe" %}
+            <div class="agenda-nav">
+                <a class="button button-secondary" href="?visao=equipe&data={{ anterior|date:'Y-m-d' }}{% if responsavel %}&responsavel={{ responsavel }}{% endif %}{% if situacao %}&situacao={{ situacao }}{% endif %}{% for t in tipos %}&tipo={{ t }}{% endfor %}" aria-label="Mês anterior">‹</a>
+                <a class="button button-secondary" href="?visao=equipe&data={{ hoje|date:'Y-m-d' }}{% if responsavel %}&responsavel={{ responsavel }}{% endif %}{% if situacao %}&situacao={{ situacao }}{% endif %}{% for t in tipos %}&tipo={{ t }}{% endfor %}">Este mês</a>
+                <a class="button button-secondary" href="?visao=equipe&data={{ proximo|date:'Y-m-d' }}{% if responsavel %}&responsavel={{ responsavel }}{% endif %}{% if situacao %}&situacao={{ situacao }}{% endif %}{% for t in tipos %}&tipo={{ t }}{% endfor %}" aria-label="Próximo mês">›</a>
+                <input type="hidden" name="data" value="{{ referencia|date:'Y-m-d' }}">
+            </div>
+        {% elif visao == "lista" %}
             <div class="search-bar agenda-busca">
                 <svg class="icon search-icon" aria-hidden="true"><use href="#icon-search"></use></svg>
                 <input class="form-control" type="search" name="q" value="{{ busca }}" placeholder="Pesquisar por título ou processo" aria-label="Pesquisar na agenda">
@@ -43,11 +50,101 @@
             {% if pode.audiencias %}<label><input class="form-checkbox" type="checkbox" name="tipo" value="audiencias"{% if "audiencias" in tipos %} checked{% endif %} onchange="this.form.submit()"> <span class="agenda-dot agenda-audiencia"></span>Audiências</label>{% endif %}
             {% if pode.prazos %}<label><input class="form-checkbox" type="checkbox" name="tipo" value="prazos"{% if "prazos" in tipos %} checked{% endif %} onchange="this.form.submit()"> <span class="agenda-dot agenda-prazo"></span>Prazos</label>{% endif %}
             {% if pode.tarefas %}<label><input class="form-checkbox" type="checkbox" name="tipo" value="tarefas"{% if "tarefas" in tipos %} checked{% endif %} onchange="this.form.submit()"> <span class="agenda-dot agenda-tarefa"></span>Tarefas</label>{% endif %}
-            <label><input class="form-checkbox" type="checkbox" name="meus" value="1"{% if somente_meus %} checked{% endif %} onchange="this.form.submit()"> Só os meus</label>
+            {% if visao == "equipe" %}
+                <select class="form-control agenda-select" name="responsavel" aria-label="Responsável" onchange="this.form.submit()">
+                    <option value="">Toda a equipe</option>
+                    {% for u in usuarios %}<option value="{{ u.pk }}"{% if u.pk == responsavel %} selected{% endif %}>{{ u.get_full_name|default:u.username }}</option>{% endfor %}
+                </select>
+                <select class="form-control agenda-select" name="situacao" aria-label="Situação" onchange="this.form.submit()">
+                    <option value="">Todas as situações</option>
+                    {% for valor, rotulo in situacoes %}<option value="{{ valor }}"{% if valor == situacao %} selected{% endif %}>{{ rotulo }}</option>{% endfor %}
+                </select>
+            {% else %}
+                <label><input class="form-checkbox" type="checkbox" name="meus" value="1"{% if somente_meus %} checked{% endif %} onchange="this.form.submit()"> Só os meus</label>
+            {% endif %}
         </div>
     </form>
 
-    {% if visao == "lista" %}
+    {% if visao == "equipe" %}
+        <section class="panel agenda-equipe-resumo">
+            <h2>Por responsável</h2>
+            <div class="table-wrap">
+                <table class="data-table agenda-equipe-tabela">
+                    <thead>
+                        <tr>
+                            <th>Responsável</th>
+                            {% for valor, rotulo in situacoes %}<th class="num">{{ rotulo }}</th>{% endfor %}
+                            <th class="num">Total</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for linha in equipe.pessoas %}
+                            <tr>
+                                <td><a class="text-link" href="?visao=equipe&data={{ referencia|date:'Y-m-d' }}&responsavel={{ linha.pessoa.pk }}{% for t in tipos %}&tipo={{ t }}{% endfor %}">{{ linha.pessoa.get_full_name|default:linha.pessoa.username }}</a></td>
+                                <td class="num">{% if linha.atrasado %}<span class="badge badge-danger">{{ linha.atrasado }}</span>{% else %}0{% endif %}</td>
+                                <td class="num">{% if linha.fazendo %}<span class="badge badge-info">{{ linha.fazendo }}</span>{% else %}0{% endif %}</td>
+                                <td class="num">{% if linha.a_fazer %}<span class="badge badge-neutral">{{ linha.a_fazer }}</span>{% else %}0{% endif %}</td>
+                                <td class="num">{% if linha.feito %}<span class="badge badge-success">{{ linha.feito }}</span>{% else %}0{% endif %}</td>
+                                <td class="num">{% if linha.perdido %}<span class="badge badge-danger">{{ linha.perdido }}</span>{% else %}0{% endif %}</td>
+                                <td class="num"><strong>{{ linha.total }}</strong></td>
+                            </tr>
+                        {% empty %}
+                            <tr><td colspan="7" class="muted">Nenhuma tarefa ou prazo neste mês.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                    {% if equipe.pessoas|length > 1 %}
+                        <tfoot>
+                            <tr>
+                                <th>Equipe</th>
+                                <th class="num">{{ equipe.totais.atrasado }}</th>
+                                <th class="num">{{ equipe.totais.fazendo }}</th>
+                                <th class="num">{{ equipe.totais.a_fazer }}</th>
+                                <th class="num">{{ equipe.totais.feito }}</th>
+                                <th class="num">{{ equipe.totais.perdido }}</th>
+                                <th class="num">{{ equipe.totais.total }}</th>
+                            </tr>
+                        </tfoot>
+                    {% endif %}
+                </table>
+            </div>
+            <p class="helptext">Vencimento no mês, mais o que ficou atrasado de antes e as tarefas sem data ainda em aberto. <b>Fazendo</b> = tarefa em andamento; <b>Atrasado</b> = venceu e não foi concluída.</p>
+        </section>
+
+        <section class="panel">
+            <div class="table-wrap">
+                <table class="data-table agenda-equipe-tabela">
+                    <thead>
+                        <tr><th>Situação</th><th>Responsável</th><th>Tipo</th><th>Título</th><th>Vencimento</th><th>Processo</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                        {% for item in equipe.itens %}
+                            <tr class="agenda-situacao-{{ item.situacao }}">
+                                <td><span class="badge {% if item.situacao == 'atrasado' or item.situacao == 'perdido' %}badge-danger{% elif item.situacao == 'fazendo' %}badge-info{% elif item.situacao == 'feito' %}badge-success{% else %}badge-neutral{% endif %}">{{ item.situacao_rotulo }}</span></td>
+                                <td>{{ item.responsavel.get_full_name|default:item.responsavel.username }}</td>
+                                <td><span class="agenda-dot agenda-{{ item.tipo }}"></span>{{ item.rotulo }}{% if item.prioridade %} <small class="muted">· {{ item.prioridade }}</small>{% endif %}</td>
+                                <td><a class="text-link" href="{{ item.url }}">{{ item.titulo }}</a></td>
+                                <td class="num">{{ item.data|date:"d/m/Y"|default:"sem data" }}</td>
+                                <td class="num">{{ item.detalhe|default:"—" }}</td>
+                                <td>
+                                    {% if item.situacao != "feito" and item.situacao != "perdido" %}
+                                        {% if item.tipo == "prazo" and pode_concluir.prazo or item.tipo == "tarefa" and pode_concluir.tarefa %}
+                                            <form method="post" action="{% url 'agenda-concluir' tipo=item.tipo pk=item.pk %}">
+                                                {% csrf_token %}
+                                                <input type="hidden" name="next" value="{{ voltar }}">
+                                                <button class="button button-secondary button-sm" type="submit">Concluir</button>
+                                            </form>
+                                        {% endif %}
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% empty %}
+                            <tr><td colspan="7" class="muted">Nada com esses filtros.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    {% elif visao == "lista" %}
         {% for grupo in pendencias %}
             <section class="panel agenda-grupo agenda-grupo-{{ grupo.chave }}">
                 <h2>{{ grupo.titulo }} <span class="badge {% if grupo.chave == 'atraso' %}badge-danger{% else %}badge-neutral{% endif %}">{{ grupo.itens|length }}</span></h2>
