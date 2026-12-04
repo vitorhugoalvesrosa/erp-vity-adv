@@ -7440,6 +7440,40 @@ mark.pub-prazo {
 .doc-tags {
     display: flex;
     flex-wrap: wrap;
+
+.pub-origem-teor {
+    margin-top: 8px;
+}
+
+.pub-origem-teor summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.pub-origem-texto {
+    max-height: 280px;
+    margin-top: 8px;
+    padding: 12px 14px;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-2);
+    font-size: 14px;
+    line-height: 1.6;
+}
+
+.pub-origem-texto p {
+    max-width: 75ch;
+    margin: 0 0 10px;
+}
+
+.pub-origem-texto p:last-child {
+    margin-bottom: 0;
+}
+
+a.pub-chip {
+    display: inline-flex;
+    align-items: center;
     gap: 4px;
     margin: 2px 0;
 }
@@ -7493,4 +7527,55 @@ mark.pub-prazo {
     .report-actions {
         display: none;
     }
+}
+
+
+/* ---------- Agenda: acompanhamento da equipe ---------- */
+.agenda-select {
+    width: auto;
+    min-width: 170px;
+}
+
+.agenda-equipe-resumo {
+    margin-bottom: 16px;
+}
+
+.agenda-equipe-resumo h2 {
+    margin: 0 0 12px;
+    font-size: 16px;
+}
+
+.agenda-equipe-tabela th.num,
+.agenda-equipe-tabela td.num {
+    text-align: right;
+}
+
+.agenda-equipe-tabela td:last-child form {
+    margin: 0;
+}
+
+.agenda-situacao-feito td {
+    color: var(--muted);
+}
+
+/* ---------- Feriados ---------- */
+.feriados-filtros {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.feriados-filtros .form-field {
+    min-width: 140px;
+    margin: 0;
+}
+
+.feriados-federal {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding-bottom: 8px;
+    font-size: 14px;
 }
