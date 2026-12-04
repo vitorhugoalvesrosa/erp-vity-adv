@@ -17,17 +17,18 @@
 
 {% block branding %}
     <div id="site-name" class="erp-admin-brand">
-        <a href="{% url 'admin:index' %}" aria-label="{{ company_display_name }} Administração">
+        {% url 'admin:index' as admin_index %}
+        <a href="{{ admin_index|default:request.path }}" aria-label="{{ company_display_name }} Administração">
             {% if company_profile.has_logo %}
                 <img src="{% url 'company-logo' %}?v={{ company_profile.updated_at|date:'U' }}" alt="">
             {% else %}
                 <span class="erp-admin-brand-mark">{{ company_display_name|slice:":1"|upper }}</span>
             {% endif %}
-            <span><strong>{{ company_display_name }}</strong><small>Administração e cadastros</small></span>
+            <span><strong>{% if painel_publico %}Painel de escritórios{% else %}{{ company_display_name }}{% endif %}</strong><small>Administração e cadastros</small></span>
         </a>
     </div>
 {% endblock %}
 
 {% block nav-global %}
-    <a class="erp-admin-workspace" href="{% url 'home' %}">Voltar ao ERP</a>
+    {% if not painel_publico %}<a class="erp-admin-workspace" href="{% url 'home' %}">Voltar ao ERP</a>{% endif %}
 {% endblock %}

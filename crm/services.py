@@ -7,6 +7,8 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
+from clientes.tenancy import usa_configuracao_do_ambiente
+
 from .models import Conta, LeadDistributionRule
 
 
@@ -121,6 +123,9 @@ def responder_com_ia(texto, qualificacao, nome_cliente=""):
 
     api_url = getattr(settings, "AI_API_URL", "")
     api_key = getattr(settings, "AI_API_KEY", "")
+    if not usa_configuracao_do_ambiente():
+        # A chave de IA do ambiente é do escritório inicial.
+        api_url = api_key = ""
     if not api_url or not api_key:
         tipo = qualificacao.get("tipo_pessoa", "")
         documento_pedido = "Qual é o CPF (PF) ou CNPJ (PJ) para identificar o atendimento?"

@@ -460,3 +460,17 @@ class TelefoneTests(TestCase):
         self.assertEqual(whatsapp.normalizar_telefone("+55 11 91234-5678"), "5511912345678")
         self.assertEqual(whatsapp.normalizar_telefone("+1 415 555 0100"), "14155550100")
         self.assertEqual(whatsapp.formatar_telefone("5521988887777"), "+55 (21) 98888-7777")
+
+
+class NumeroDoEventoTests(WhatsAppBaseTestCase):
+    def test_ignora_evento_de_outro_numero_do_mesmo_app(self):
+        self.configure(bot_enabled=False)
+        payload = evento(texto("wamid.outro", "oi"))
+        payload["entry"][0]["changes"][0]["value"]["metadata"] = {"phone_number_id": "999"}
+        with self.assertLogs("crm.whatsapp", "WARNING"):
+            self.assertEqual(self.post_webhook(payload).status_code, 200)
+        self.assertFalse(MensagemWhatsApp.objects.exists())
+
+        payload["entry"][0]["changes"][0]["value"]["metadata"] = {"phone_number_id": "1234567890"}
+        self.post_webhook(payload)
+        self.assertEqual(MensagemWhatsApp.objects.count(), 1)

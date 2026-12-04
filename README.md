@@ -20,9 +20,8 @@ cp .env.example .env
 Para desenvolvimento local, mantenha `DEBUG=True` e configure `.env` com os dados do PostgreSQL local. Quando `DATABASE_URL` estiver vazia, a aplicação usa `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST` e `DB_PORT`. Defina também uma `SECRET_KEY` própria para o ambiente. Em produção (`DEBUG=False`), `DATABASE_URL` é obrigatória.
 
 ```bash
-python manage.py migrate
-python manage.py setup_access_control
-python manage.py create_erp_users
+python manage.py preparar_escritorios
+python manage.py tenant_command create_erp_users --schema=principal
 python manage.py runserver
 ```
 
@@ -266,6 +265,23 @@ Para DataJud, cadastre a integração com o endpoint público do tribunal/segmen
 
 Os recursos judiciais estão disponíveis em `/api/juridico/audiencias/` e `/api/juridico/integracoes-tribunais/`.
 
+## Vários escritórios
+
+Cada escritório tem um schema próprio no Postgres (com [django-tenants](https://django-tenants.readthedocs.io/)), e o domínio da requisição escolhe o schema. Dados, usuários, logo, SMTP, WhatsApp, IA e certificado A1 ficam separados por escritório; o mesmo CNJ, CPF/CNPJ ou SKU pode existir em escritórios diferentes. O schema público guarda só o cadastro de escritórios e domínios.
+
+- **Escritório inicial**: no primeiro start, `preparar_escritorios` move todas as tabelas do banco antigo (de escritório único) para o schema `principal`, em uma única transação, e liga a ele o domínio do Render (`RENDER_EXTERNAL_HOSTNAME`). Faça um branch de backup no Neon antes do primeiro deploy.
+- **Novo escritório**: `python manage.py novo_escritorio silva_adv --nome "Silva Advogados" --dominio silva.seudominio.com.br --email adm@silva.com.br`. O comando cria o schema com todas as tabelas, o domínio, os grupos de acesso e o usuário `admin` (senha pedida no terminal ou em `ERP_NOVO_ESCRITORIO_SENHA`). Rode-o de qualquer máquina com `DATABASE_URL` apontando para o Neon.
+- **Domínios**: com `ERP_DOMINIO_BASE=seudominio.com.br`, todos os subdomínios são aceitos; crie um DNS curinga (`*.seudominio.com.br`) para o serviço e adicione o domínio curinga no Render. Domínios avulsos entram em `ALLOWED_HOSTS`.
+- **Painel de escritórios**: com `ERP_DOMINIO_PUBLICO` (ex.: `painel.seudominio.com.br`), o endereço `/painel/` desse domínio lista escritórios e domínios para um superusuário do schema público (crie com `python manage.py createsuperuser`).
+- **Credenciais do ambiente**: `EMAIL_*`, `WHATSAPP_*` e `AI_*` valem só para o escritório inicial. Os demais cadastram as próprias credenciais em Administração. `DATAJUD_API_KEY` e o proxy do DJEN são compartilhados.
+
+| Variável | Uso |
+| --- | --- |
+| `ERP_ESCRITORIO_INICIAL_SCHEMA` | Schema do escritório inicial (padrão `principal`) |
+| `ERP_ESCRITORIO_INICIAL_NOME` | Nome do escritório inicial no cadastro (padrão `ERP VITY ADV - Benites Silva`; no servidor DEV, `ERP VITY ADV - DEV`). Mudar o valor renomeia o escritório no próximo deploy |
+| `ERP_ESCRITORIO_INICIAL_DOMINIOS` | Domínios próprios do escritório inicial, separados por vírgula, somados ao domínio do Render (sem nenhum dos dois: `localhost`). Quem já acessa por um domínio próprio precisa configurá-la antes do primeiro deploy, senão esse endereço responde 404 |
+| `ERP_DOMINIO_BASE` | Domínio cujos subdomínios são aceitos |
+| `ERP_DOMINIO_PUBLICO` | Domínio do painel de escritórios |
 ## Ambientes: DEV e produção
 
 Toda mudança passa primeiro pelo **ERP VITY ADV - DEV** e só depois chega aos escritórios.
@@ -287,4 +303,6 @@ Nos serviços do Render, o Start Command é sempre `bash start.sh`. O script fic
 
 O arquivo `render.yaml` configura o Web Service Python. No Render, configure `DATABASE_URL` com a connection string pooled do branch do Neon (`Connect` → `Pooled connection`) como variável secreta do serviço; não a salve no repositório nem em arquivos versionados. O Django exige SSL em produção e desativa server-side cursors para compatibilidade com o pooler. O serviço instala `requirements.txt`, coleta os arquivos estáticos com WhiteNoise, executa as migrations, atualiza os grupos de acesso e tenta o bootstrap único das contas ao iniciar, e então inicia o Gunicorn.
 
-O Render gera `SECRET_KEY`. A configuração define `DEBUG=False` e redirecionamento HTTPS. O host externo é permitido via `RENDER_EXTERNAL_HOSTNAME`. Após conectar o repositório no Render, cada deploy executa `migrate` no banco Neon antes de iniciar o serviço. Não publique arquivos `.env` ou credenciais; mantenha as variáveis secretas na configuração do ambiente do Render.
+O arquivo `render.yaml` configura o Web Service Python. No Render, configure `DATABASE_URL` com a connection string **direta** do branch do Neon (`Connect`, com `Connection pooling` desligado) como variável secreta do serviço; não a salve no repositório nem em arquivos versionados. O pooler do Neon não preserva o schema de cada escritório entre transações, então o sistema troca automaticamente um host `-pooler` pelo host direto. O Django exige SSL em produção. Ao iniciar, o serviço roda `preparar_escritorios` (migrations de todos os escritórios, grupos de acesso e bootstrap único das contas do escritório inicial) e então inicia o Gunicorn.
+
+O Render gera `SECRET_KEY`. A configuração define `DEBUG=False` e redirecionamento HTTPS. O host externo é permitido via `RENDER_EXTERNAL_HOSTNAME`. Após conectar o repositório no Render, cada deploy executa as migrations de todos os escritórios no banco Neon antes de iniciar o serviço. Não publique arquivos `.env` ou credenciais; mantenha as variáveis secretas na configuração do ambiente do Render.
