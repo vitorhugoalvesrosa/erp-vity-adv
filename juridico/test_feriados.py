@@ -140,3 +140,77 @@ class TelasTests(TestCase):
         prazo = Prazo.objects.get(publicacao=pub)
         self.assertEqual(prazo.data_vencimento, date(2026, 4, 28))
         self.assertIn("Dia de São Jorge", prazo.observacoes)
+
+
+class RitosTests(TestCase):
+    """CPC art. 224 (dias úteis) e CPP art. 798 (dias corridos)."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = User.objects.create_superuser("chefe2", "c2@example.com", "Admin-Forte-2026!")
+        cls.cliente = Conta.objects.create(nome="Cliente")
+
+    def pub(self, area="civel", titulo="Intimação · Procedimento Comum Cível", **extra):
+        processo = Processo.objects.create(
+            numero_cnj=extra.pop("cnj", "0801234-56.2026.8.19.0001"), titulo="X", cliente=self.cliente,
+            tribunal="TJRJ", responsavel=self.admin, area=area,
+        )
+        dados = {"publicada_em": date(2026, 4, 17), "disponibilizada_em": date(2026, 4, 16), **extra}
+        return Publicacao.objects.create(
+            titulo=titulo, conteudo="Prazo de 5 dias.", tribunal="TJRJ", processo=processo,
+            numero_processo=processo.numero_cnj, **dados,
+        )
+
+    def test_civel_tres_etapas(self):
+        from juridico.feriados import contar_da_publicacao, descrever_contagem
+
+        contagem, local = contar_da_publicacao(self.pub(), 5)
+        # Disponibilizada qui 16/04; publicada sex 17/04; começa seg 20/04; 21/04 e 23/04 (RJ) não contam.
+        self.assertFalse(contagem.penal)
+        self.assertEqual((contagem.inicio, contagem.vencimento), (date(2026, 4, 20), date(2026, 4, 28)))
+        texto = descrever_contagem(local, contagem)
+        self.assertIn("Disponibilizada em 16/04/2026", texto)
+        self.assertIn("começa em 20/04/2026", texto)
+        self.assertIn("CPC art. 224", texto)
+
+    def test_penal_em_dias_corridos(self):
+        from juridico.feriados import Calendario, contar_prazo, contar_da_publicacao
+
+        contagem, _ = contar_da_publicacao(self.pub(area="criminal"), 5)
+        # Começa seg 20/04 (1º dia útil após a publicação) e corre em dias corridos: 20 a 24/04.
+        self.assertTrue(contagem.penal)
+        self.assertEqual((contagem.inicio, contagem.vencimento), (date(2026, 4, 20), date(2026, 4, 24)))
+        calendario = Calendario(Local(uf="RJ"))
+        # 6 dias terminam no sábado 25/04: vence na segunda 27/04 (CPP art. 798, § 3º).
+        seis = contar_prazo(calendario, date(2026, 4, 17), 6, penal=True)
+        self.assertEqual((seis.vencimento, seis.prorrogado_de), (date(2026, 4, 27), date(2026, 4, 25)))
+        # Suspensão de 20/12 a 20/01 (CPP art. 798-A): publicada 18/12, começa 21/01 e vence 25/01.
+        fim_de_ano = contar_prazo(calendario, date(2026, 12, 18), 5, penal=True)
+        self.assertEqual((fim_de_ano.inicio, fim_de_ano.vencimento), (date(2027, 1, 21), date(2027, 1, 25)))
+
+    def test_classe_penal_na_publicacao(self):
+        from juridico.feriados import e_penal
+
+        self.assertTrue(e_penal(self.pub(titulo="Intimação · Ação Penal - Procedimento Ordinário")))
+        self.assertFalse(e_penal(self.pub(cnj="0801234-56.2026.8.19.0002")))
+
+    def test_prazo_penal_criado_pela_publicacao(self):
+        self.client.force_login(self.admin)
+        pub = self.pub(area="criminal")
+        resposta = self.client.post(
+            reverse("publicacao-tratar", args=[pub.pk]), {"acao": "criar_prazo", "dias": "5"}, follow=True
+        )
+        self.assertContains(resposta, "dias corridos")
+        prazo = Prazo.objects.get(publicacao=pub)
+        self.assertEqual(prazo.data_vencimento, date(2026, 4, 24))
+        self.assertIn("CPP art. 798", prazo.observacoes)
+
+    def test_publicacao_calculada_pela_disponibilizacao(self):
+        from core.forms import PublicacaoForm
+
+        base = {"titulo": "Intimação", "tribunal": "TJRJ", "monitoramento": "OAB", "conteudo": "Texto"}
+        form = PublicacaoForm(data={**base, "disponibilizada_em": "2026-04-22"})
+        self.assertTrue(form.is_valid(), form.errors)
+        # Disponibilizada qua 22/04; 23/04 é São Jorge no RJ: publicada sex 24/04.
+        self.assertEqual(form.save().publicada_em, date(2026, 4, 24))
+        self.assertFalse(PublicacaoForm(data=base).is_valid())
