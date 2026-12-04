@@ -241,6 +241,15 @@ def aplicar_prazo(request, publicacao):
     if not 1 <= dias <= 365:
         messages.error(request, "Informe o prazo em dias (de 1 a 365).")
         return None
+    vencimento = vencimento_da_publicacao(publicacao, dias)[0]
+    repetido = publicacao.prazos.filter(data_vencimento=vencimento, status=Prazo.Status.ABERTO).first()
+    if repetido:
+        messages.warning(
+            request,
+            f"Já existe o prazo “{repetido.titulo}” vencendo em {vencimento:%d/%m/%Y} para esta publicação; "
+            "nada foi criado. Para mudar, use Editar.",
+        )
+        return repetido
     prazo = criar_prazo(publicacao, dias, request.user)
     messages.success(
         request,

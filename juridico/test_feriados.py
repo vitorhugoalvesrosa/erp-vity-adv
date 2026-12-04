@@ -138,5 +138,8 @@ class TelasTests(TestCase):
         )
         self.client.post(reverse("publicacao-tratar", args=[pub.pk]), {"acao": "criar_prazo", "dias": "5"})
         prazo = Prazo.objects.get(publicacao=pub)
-        self.assertEqual(prazo.data_vencimento, date(2026, 4, 28))
+        # 21/04 Tiradentes, 23/04 São Jorge e 24/04 prazos suspensos no TJRJ (Ato Executivo 79/2026).
+        self.assertEqual(prazo.data_vencimento, date(2026, 4, 29))
         self.assertIn("Dia de São Jorge", prazo.observacoes)
+        self.assertIn("Ato Executivo TJRJ nº 79", "".join(f.fundamento for f in feriados.extras(2026, feriados.local_do_processo(
+            processo.numero_cnj))))

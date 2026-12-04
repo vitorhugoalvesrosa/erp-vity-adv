@@ -7591,3 +7591,11 @@ a.pub-chip {
     align-items: center;
     gap: 6px;
 }
+
+/* Tratamentos da publicação: editar/excluir prazos e tarefas já criados */
+.pub-providencia-acoes {
+    display: flex;
+    gap: 12px;
+    margin-top: 2px;
+    font-size: 13px;
+}

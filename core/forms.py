@@ -557,7 +557,17 @@ class AtendimentoForm(ERPModelForm):
 class FeriadoCadastradoForm(ERPModelForm):
     class Meta:
         model = FeriadoCadastrado
-        fields = ("nome", "uf", "municipio", "repeticao", "data", "dias_apos_pascoa", "fundamento", "ativo")
+        fields = (
+            "nome", "tipo", "tribunal", "uf", "municipio", "orgao", "repeticao", "data", "data_fim",
+            "dias_apos_pascoa", "fundamento", "ativo",
+        )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["tipo"].required = False
+
+    def clean_tipo(self):
+        return self.cleaned_data.get("tipo") or FeriadoCadastrado.Tipo.SUSPENSAO
 
 
 class TimesheetForm(ERPModelForm):

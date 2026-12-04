@@ -36,6 +36,9 @@ class Local:
     uf: str = ""
     municipio: str = ""
     federal: bool = False
+    estadual: bool = False  # Justiça estadual (TJ): segue a lei de organização judiciária do estado
+    tribunal: str = ""  # sigla (TJRJ, TRT1, TRF2...) para os atos de um tribunal só
+    orgao: str = ""  # vara/fórum, para atos que atingem um fórum regional ou uma vara
     descricao: list = field(default_factory=list)
 
     def __str__(self):
@@ -97,6 +100,20 @@ def forenses(ano, federal=False):
             Feriado(_d(ano, 12, 8), "Dia da Justiça", "forense", lei),
         ]
     return lista
+
+
+def judiciario_estadual(ano, uf):
+    """Dias sem expediente forense definidos pela lei de organização judiciária do estado (só Justiça estadual)."""
+    if uf != "RJ":
+        return []
+    p = pascoa(ano)
+    dia = datetime.timedelta
+    lei = "Lei estadual RJ 10.633/2024, art. 83"
+    return [
+        Feriado(p - dia(46), "Quarta-feira de Cinzas", "forense", f"{lei}, III"),
+        Feriado(p - dia(3), "Quinta-feira Santa", "forense", f"{lei}, IV"),
+        Feriado(_d(ano, 12, 8), "Dia da Justiça", "forense", f"{lei}, I"),
+    ]
 
 
 # (mês, dia, nome, fundamento). Só feriados com base legal indicada na fonte.
@@ -169,34 +186,56 @@ def estaduais(ano, uf):
     return lista
 
 
-def municipais(ano, local):
-    if not local.uf or not local.municipio:
-        return []
+def _vale_para(cadastro, local):
+    """O cadastro atinge este processo? (tribunal, estado, município/comarca e fórum/vara)."""
+    if cadastro.tribunal and cadastro.tribunal != local.tribunal:
+        return False
+    if cadastro.uf and cadastro.uf != local.uf:
+        return False
+    if cadastro.municipio and normalizar(cadastro.municipio) != normalizar(local.municipio):
+        return False
+    if cadastro.orgao and normalizar(cadastro.orgao) not in normalizar(local.orgao):
+        return False
+    return True
+
+
+def _cadastrados(ano, local, tipo):
     from .models import FeriadoCadastrado
 
     lista = []
-    for cadastro in FeriadoCadastrado.objects.filter(ativo=True, uf=local.uf):
-        if normalizar(cadastro.municipio) != normalizar(local.municipio):
+    for cadastro in FeriadoCadastrado.objects.filter(ativo=True, tipo=tipo):
+        if not _vale_para(cadastro, local):
             continue
-        data = cadastro.data_no_ano(ano)
-        if data:
-            lista.append(Feriado(data, cadastro.nome, "municipal", cadastro.fundamento))
+        if cadastro.orgao or cadastro.municipio:
+            abrangencia = "municipal"
+        elif cadastro.uf:
+            abrangencia = "estadual"
+        else:
+            abrangencia = "nacional"
+        if cadastro.tribunal:
+            abrangencia = "tribunal"
+        nome = cadastro.nome if not cadastro.orgao else f"{cadastro.nome} ({cadastro.orgao})"
+        for data in cadastro.datas_no_ano(ano):
+            lista.append(Feriado(data, nome, abrangencia, cadastro.fundamento))
     return lista
+
+
+def municipais(ano, local):
+    """Dias sem prazo cadastrados para o município/comarca (ou um fórum dele)."""
+    return [f for f in _cadastrados(ano, local, "suspensao") if f.abrangencia in ("municipal", "tribunal")]
 
 
 def extras(ano, local):
-    """Datas cadastradas pelo escritório que valem para todo o país ou para todo o estado."""
-    from .models import FeriadoCadastrado
+    """Todos os dias cadastrados pelo escritório que suspendem prazos neste local."""
+    return _cadastrados(ano, local, "suspensao")
 
-    lista = []
-    for cadastro in FeriadoCadastrado.objects.filter(ativo=True, municipio=""):
-        if cadastro.uf and cadastro.uf != local.uf:
-            continue
-        data = cadastro.data_no_ano(ano)
-        if data:
-            abrangencia = "estadual" if cadastro.uf else "nacional"
-            lista.append(Feriado(data, cadastro.nome, abrangencia, cadastro.fundamento))
-    return lista
+
+def prorrogacoes(ano, local):
+    """Dias em que o prazo não pode começar nem vencer (falha de sistema): {data: Feriado}."""
+    return {
+        f.data: Feriado(f.data, f"{f.nome} — prazo não começa nem vence", "prorrogacao", f.fundamento)
+        for f in _cadastrados(ano, local, "prorrogacao")
+    }
 
 
 def suspensao_fim_de_ano(data):
@@ -205,9 +244,12 @@ def suspensao_fim_de_ano(data):
 
 
 @lru_cache(maxsize=256)
-def _fixos(ano, uf, federal):
+def _fixos(ano, uf, federal, estadual=False):
     datas = {}
-    for f in nacionais(ano) + forenses(ano, federal) + estaduais(ano, uf):
+    lista = nacionais(ano) + forenses(ano, federal) + estaduais(ano, uf)
+    if estadual:
+        lista += judiciario_estadual(ano, uf)
+    for f in lista:
         datas.setdefault(f.data, f)
     return datas
 
@@ -215,8 +257,8 @@ def _fixos(ano, uf, federal):
 def feriados_do_ano(ano, local=None):
     """{data: Feriado} com tudo o que não conta como dia útil naquele local (sem a suspensão do CPC)."""
     local = local or Local()
-    datas = dict(_fixos(ano, local.uf, local.federal))
-    for f in extras(ano, local) + municipais(ano, local):
+    datas = dict(_fixos(ano, local.uf, local.federal, local.estadual))
+    for f in extras(ano, local):
         datas.setdefault(f.data, f)
     return datas
 
@@ -228,11 +270,17 @@ class Calendario:
         self.local = local or Local()
         self.suspensao = suspensao
         self._anos = {}
+        self._prorrogacoes = {}
 
     def feriado(self, data):
         if data.year not in self._anos:
             self._anos[data.year] = feriados_do_ano(data.year, self.local)
         return self._anos[data.year].get(data)
+
+    def prorrogacao(self, data):
+        if data.year not in self._prorrogacoes:
+            self._prorrogacoes[data.year] = prorrogacoes(data.year, self.local)
+        return self._prorrogacoes[data.year].get(data)
 
     def motivo(self, data):
         """Por que o dia não conta (None quando é dia útil)."""
@@ -249,10 +297,15 @@ class Calendario:
         return self.motivo(data) is None
 
     def somar(self, inicio, dias):
-        """Conta `dias` úteis a partir do dia seguinte a `inicio`. Devolve (vencimento, [Feriado pulado])."""
+        """Conta `dias` úteis a partir do dia seguinte a `inicio`. Devolve (vencimento, [Feriado pulado]).
+
+        Prorrogação (indisponibilidade do sistema, CPC art. 224, § 1º): o prazo não começa nem vence
+        nesse dia; se ele cai no meio da contagem, conta normalmente.
+        """
         data = inicio
         pulados = []
-        while dias > 0:
+        contados = 0
+        while contados < dias:
             data += datetime.timedelta(days=1)
             if data.weekday() >= 5:
                 continue
@@ -262,7 +315,11 @@ class Calendario:
                 continue
             if self.suspensao and suspensao_fim_de_ano(data):
                 continue
-            dias -= 1
+            adiado = self.prorrogacao(data)
+            if adiado and (contados == 0 or contados == dias - 1):
+                pulados.append(adiado)
+                continue
+            contados += 1
         return data, pulados
 
 
@@ -308,6 +365,17 @@ def _uf_do_tribunal(sigla):
     return ""
 
 
+# Fóruns regionais e centrais da Comarca da Capital (RJ): a vara fica no município do Rio de Janeiro.
+REGIONAIS_CAPITAL = {
+    "RJ": (
+        "regional de bangu", "regional da barra da tijuca", "regional de campo grande",
+        "regional da ilha do governador", "regional de jacarepagua", "regional da leopoldina",
+        "regional de madureira", "regional do meier", "regional da pavuna", "regional de santa cruz",
+        "regional de inhauma", "regional de iraja", "regional da regiao oceanica", "forum central",
+    ),
+}
+
+
 def _municipio_no_texto(texto, uf):
     """Comarca citada no órgão/vara: 'Comarca da Capital' ou o nome de um município com feriado cadastrado."""
     alvo = normalizar(texto)
@@ -315,6 +383,11 @@ def _municipio_no_texto(texto, uf):
         return ""
     if re.search(r"\bcomarca d[ae] capital\b|\bcapital\b", alvo):
         return CAPITAIS[uf]
+    for regional in REGIONAIS_CAPITAL.get(uf, ()):
+        if regional == "regional da regiao oceanica":
+            continue  # a Região Oceânica é de Niterói
+        if regional in alvo:
+            return CAPITAIS[uf]
     from .models import FeriadoCadastrado
 
     nomes = set(FeriadoCadastrado.objects.filter(uf=uf).exclude(municipio="").values_list("municipio", flat=True))
@@ -327,20 +400,29 @@ def _municipio_no_texto(texto, uf):
 
 def local_do_processo(numero_cnj="", tribunal="", orgao="", uf="", municipio=""):
     """UF, município e se é Justiça Federal/tribunal superior, a partir do número CNJ, do tribunal e da vara."""
-    local = Local(uf=uf, municipio=municipio)
+    local = Local(uf=uf, municipio=municipio, orgao=str(orgao or ""))
     digitos = re.sub(r"\D", "", str(numero_cnj or ""))
     sigla = re.sub(r"[^A-Z0-9]", "", str(tribunal or "").upper())
     if len(digitos) == 20:
         justica, tr = digitos[13], digitos[14:16]
         if justica == "8":
             local.uf = local.uf or TR_ESTADUAL.get(tr, "")
+            local.estadual = True
         elif justica == "5":
             local.uf = local.uf or TR_TRABALHO.get(tr, "")
+            local.tribunal = f"TRT{int(tr)}"
         elif justica in ("1", "3", "4"):  # STF, STJ e Justiça Federal
             local.federal = True
+            if justica == "4":
+                local.tribunal = f"TRF{int(tr)}"
     local.uf = local.uf or _uf_do_tribunal(sigla)
     if sigla.startswith(("TRF", "JF")) or sigla in SUPERIORES:
         local.federal = True
+    if sigla.startswith("TJ") and not local.federal:
+        local.estadual = True
+    if local.estadual and local.uf:
+        local.tribunal = "TJDFT" if local.uf == "DF" else f"TJ{local.uf}"
+    local.tribunal = local.tribunal or sigla
     if not local.municipio:
         local.municipio = _municipio_no_texto(orgao, local.uf)
     return local
@@ -365,6 +447,10 @@ def descrever_contagem(local, dias, vencimento, pulados):
         base += f" e do município ({local.municipio}, se cadastrados)"
     if local.federal:
         base += ", Lei 5.010/1966 (Justiça Federal)"
+    if local.estadual and judiciario_estadual(vencimento.year, local.uf):
+        base += f", a lei de organização judiciária do {local.uf}"
+    if local.tribunal:
+        base += f", os atos de suspensão do {local.tribunal} cadastrados"
     partes.append(f"considerando {base} e a suspensão de 20/12 a 20/01 (CPC art. 220)")
     texto = ", ".join(partes) + f": vence em {vencimento:%d/%m/%Y}."
     if pulados:

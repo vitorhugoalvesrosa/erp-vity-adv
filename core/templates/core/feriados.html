@@ -41,6 +41,7 @@
             </div>
         {% endif %}
         <label class="feriados-federal"><input class="form-checkbox" type="checkbox" name="federal" value="1"{% if local.federal %} checked{% endif %} onchange="this.form.submit()"> Justiça Federal / tribunais superiores</label>
+        <label class="feriados-federal"><input class="form-checkbox" type="checkbox" name="estadual" value="1"{% if local.estadual %} checked{% endif %} onchange="this.form.submit()"> Justiça estadual (TJ do estado)</label>
         <button class="button button-secondary" type="submit">Ver</button>
     </form>
 
@@ -65,7 +66,7 @@
                 </tbody>
             </table>
         </div>
-        <p class="helptext">Nacionais por lei federal; forenses pelo CPC (art. 216) e, na Justiça Federal, pela Lei 5.010/1966; estaduais pela lei ou Constituição de cada estado. Pontos facultativos não entram. Atos do tribunal que suspendam o expediente (falta de energia, sistema fora do ar) devem ser cadastrados.</p>
+        <p class="helptext">Nacionais por lei federal; forenses pelo CPC (art. 216) e, na Justiça Federal, pela Lei 5.010/1966; estaduais pela lei ou Constituição de cada estado. Pontos facultativos não entram. Na Justiça estadual do RJ entram também a quarta-feira de Cinzas, a quinta-feira Santa e o Dia da Justiça (Lei estadual 10.633/2024, art. 83) e os atos do TJRJ de 2026 já cadastrados. Atos novos do tribunal (falta de energia, sistema fora do ar) devem ser cadastrados com o tribunal e, se for o caso, o fórum ou a vara.</p>
     </section>
 
     <section class="panel">
