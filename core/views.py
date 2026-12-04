@@ -15,7 +15,7 @@ from django.db.models.deletion import ProtectedError
 from django.db.models import Count, Q, Sum
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse_lazy
+from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 from reportlab.lib import colors
@@ -304,14 +304,16 @@ MODULES = {
         "form": FeriadoCadastradoForm,
         "columns": [
             ("nome", "Nome", "text"),
+            ("tribunal", "Tribunal", "text"),
             ("municipio", "Município / comarca", "text"),
-            ("uf", "UF", "text"),
-            ("repeticao", "Repete", "choice"),
+            ("orgao", "Fórum / vara", "text"),
             ("data", "Data", "date"),
+            ("data_fim", "Até", "date"),
+            ("tipo", "Efeito", "choice"),
             ("fundamento", "Lei / ato", "text"),
             ("ativo", "Ativo", "boolean"),
         ],
-        "search": ("nome", "municipio", "uf", "fundamento"),
+        "search": ("nome", "municipio", "uf", "fundamento", "tribunal", "orgao"),
         "select_related": (),
     },
     "timesheets": {
@@ -1042,6 +1044,17 @@ def record_list(request, module):
     )
 
 
+
+def _voltar_para(request):
+    """Endereço de volta (?next=) só se for deste site — ex.: editar um prazo e voltar à publicação."""
+    from django.utils.http import url_has_allowed_host_and_scheme
+
+    destino = request.POST.get("next") or request.GET.get("next") or ""
+    if destino.startswith("/") and url_has_allowed_host_and_scheme(destino, {request.get_host()}, request.is_secure()):
+        return destino
+    return ""
+
+
 @login_required
 def record_edit(request, module, pk=None):
     config = _get_module(module)
@@ -1126,6 +1139,8 @@ def record_edit(request, module, pk=None):
             )
         if module == "contas" and request.GET.get("depois") == "documentos":
             return redirect("cliente-documentos", pk=saved.pk)
+        if _voltar_para(request):
+            return redirect(_voltar_para(request))
         if module in ("prazos", "tarefas"):
             from .agenda_views import url_agenda
 
@@ -1147,6 +1162,7 @@ def record_edit(request, module, pk=None):
             "section": config.get("section") or SECTION_LABELS.get(config["app"], config["app"]),
             "form": form,
             "instance": instance,
+            "voltar": _voltar_para(request),
         },
     )
 
@@ -1474,9 +1490,9 @@ def record_delete(request, module, pk):
                 f"{config['singular']}."
                 + (" Desative a categoria para tirá-la da lista." if module == "categorias-financeiras" else ""),
             )
-            return redirect("record-list", module=module)
+            return redirect(_voltar_para(request) or reverse("record-list", args=[module]))
         messages.success(request, f"{config['singular'].capitalize()} {_gendered(config, 'removido', 'removida')}.")
-        return redirect("record-list", module=module)
+        return redirect(_voltar_para(request) or reverse("record-list", args=[module]))
 
     return render(
         request,
@@ -1487,6 +1503,7 @@ def record_delete(request, module, pk):
             "module": config,
             "section": config.get("section") or SECTION_LABELS.get(config["app"], config["app"]),
             "instance": instance,
+            "voltar": _voltar_para(request),
         },
     )
 

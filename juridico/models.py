@@ -959,8 +959,27 @@ class FeriadoCadastrado(models.Model):
     municipio = models.CharField(
         "Município / comarca", max_length=120, blank=True, help_text="Em branco: vale para todo o estado."
     )
+    class Tipo(models.TextChoices):
+        SUSPENSAO = "suspensao", "Suspende os prazos"
+        PRORROGACAO = "prorrogacao", "Prorroga início/vencimento"
+
+    tipo = models.CharField(
+        "Efeito no prazo", max_length=12, choices=Tipo.choices, default=Tipo.SUSPENSAO,
+        help_text="Prorrogação: falha de sistema; o dia conta no meio do prazo, mas o prazo não começa nem vence nele.",
+    )
+    tribunal = models.CharField(
+        "Tribunal", max_length=12, blank=True,
+        help_text="Ex.: TJRJ. Em branco: vale para qualquer tribunal do local (TJ, TRT e TRF).",
+    )
+    orgao = models.CharField(
+        "Fórum / vara", max_length=120, blank=True,
+        help_text="Só quando o ato atinge um fórum ou vara: trecho do nome do órgão (ex.: Regional de Madureira).",
+    )
     repeticao = models.CharField("Repete", max_length=10, choices=Repeticao.choices, default=Repeticao.ANUAL)
     data = models.DateField("Data", null=True, blank=True, help_text="Para 'todo ano', vale o dia e o mês.")
+    data_fim = models.DateField(
+        "Até", null=True, blank=True, help_text="Para um período (só nesta data): último dia, inclusive.",
+    )
     dias_apos_pascoa = models.SmallIntegerField(
         "Dias após a Páscoa", null=True, blank=True, help_text="Ex.: -2 Sexta-feira Santa, 60 Corpus Christi."
     )
@@ -987,7 +1006,25 @@ class FeriadoCadastrado(models.Model):
                 raise ValidationError({"dias_apos_pascoa": "Informe quantos dias após a Páscoa (negativo para antes)."})
         elif not self.data:
             raise ValidationError({"data": "Informe a data."})
+        if self.data_fim:
+            if self.repeticao != self.Repeticao.UNICA:
+                raise ValidationError({"data_fim": "Período só para datas de um ano (repete: só nesta data)."})
+            if self.data and self.data_fim < self.data:
+                raise ValidationError({"data_fim": "O fim do período não pode ser antes do início."})
+        if self.orgao and not self.uf:
+            raise ValidationError({"uf": "Informe a UF do fórum ou vara."})
         self.municipio = " ".join(self.municipio.split())
+        self.orgao = " ".join(self.orgao.split())
+        self.tribunal = "".join(self.tribunal.split()).upper()
+
+    def datas_no_ano(self, ano):
+        """Todas as datas do cadastro no ano (um dia, ou cada dia de um período)."""
+        if self.repeticao == self.Repeticao.UNICA and self.data and self.data_fim:
+            inicio = max(self.data, datetime.date(ano, 1, 1))
+            fim = min(self.data_fim, datetime.date(ano, 12, 31))
+            return [inicio + datetime.timedelta(days=n) for n in range((fim - inicio).days + 1)]
+        data = self.data_no_ano(ano)
+        return [data] if data else []
 
     def data_no_ano(self, ano):
         if self.repeticao == self.Repeticao.PASCOA:

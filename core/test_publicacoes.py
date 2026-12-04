@@ -143,7 +143,8 @@ class PrazoDaPublicacaoTests(Base):
         pub = self.pub(publicada_em=date(2026, 11, 30), prazo_ia_dias=15)
         self.client.post(reverse("publicacao-tratar", args=[pub.pk]), {"acao": "criar_prazo", "dias": "15"})
         prazo = Prazo.objects.get(publicacao=pub)
-        self.assertEqual((prazo.processo, prazo.data_vencimento), (self.processo, date(2027, 1, 21)))
+        # 08/12 (Dia da Justiça, TJRJ) e 20/12 a 20/01 (CPC art. 220) não contam.
+        self.assertEqual((prazo.processo, prazo.data_vencimento), (self.processo, date(2027, 1, 22)))
         pub.refresh_from_db()
         self.assertFalse(pub.processada)  # só fica tratada quando concluir
 

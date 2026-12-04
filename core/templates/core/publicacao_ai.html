@@ -104,10 +104,27 @@
             <section class="panel pub-lateral">
                 <h2>Tratamentos</h2>
                 <p class="muted">Crie o prazo ou a tarefa e depois clique em <strong>Concluir</strong>.</p>
-                {% if prazos %}
-                    <ul class="mini-list">
-                        {% for prazo in prazos %}
-                            <li><span><strong>{{ prazo.titulo }}</strong><small>{{ prazo.get_status_display }} · {{ prazo.responsavel.get_full_name|default:prazo.responsavel.username }}</small></span><time class="num">{{ prazo.data_vencimento|date:"d/m/Y" }}</time></li>
+                {% if providencias %}
+                    <ul class="mini-list pub-providencias">
+                        {% for item in providencias %}
+                            <li>
+                                <span>
+                                    <strong>{{ item.titulo }}</strong>
+                                    <small>{% if item.tipo == "prazo" %}Prazo{% else %}Tarefa{% endif %} · {{ item.get_status_display }} · {{ item.responsavel.get_full_name|default:item.responsavel.username }}</small>
+                                    {% if item.tipo == "prazo" and perms.juridico.change_prazo or item.tipo == "prazo" and perms.juridico.delete_prazo or item.tipo == "tarefa" and perms.juridico.change_tarefa or item.tipo == "tarefa" and perms.juridico.delete_tarefa %}
+                                        <span class="pub-providencia-acoes">
+                                            {% if item.tipo == "prazo" %}
+                                                {% if perms.juridico.change_prazo %}<a class="text-link" href="{% url 'record-edit' module='prazos' pk=item.pk %}?next={{ request.get_full_path|urlencode }}">Editar</a>{% endif %}
+                                                {% if perms.juridico.delete_prazo %}<a class="text-link text-danger" href="{% url 'record-delete' module='prazos' pk=item.pk %}?next={{ request.get_full_path|urlencode }}">Excluir</a>{% endif %}
+                                            {% else %}
+                                                {% if perms.juridico.change_tarefa %}<a class="text-link" href="{% url 'record-edit' module='tarefas' pk=item.pk %}?next={{ request.get_full_path|urlencode }}">Editar</a>{% endif %}
+                                                {% if perms.juridico.delete_tarefa %}<a class="text-link text-danger" href="{% url 'record-delete' module='tarefas' pk=item.pk %}?next={{ request.get_full_path|urlencode }}">Excluir</a>{% endif %}
+                                            {% endif %}
+                                        </span>
+                                    {% endif %}
+                                </span>
+                                <time class="num">{% if item.tipo == "prazo" %}{{ item.data_vencimento|date:"d/m/Y" }}{% else %}{{ item.vencimento|date:"d/m/Y"|default:"—" }}{% endif %}</time>
+                            </li>
                         {% endfor %}
                     </ul>
                 {% endif %}
@@ -121,7 +138,7 @@
                         <span>dias úteis</span>
                         <button class="button button-secondary" type="submit"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg> Adicionar</button>
                     </form>
-                    <p class="helptext">{% if teor.prazo_dias and not publicacao.prazo_ia_dias %}Preenchido com o prazo encontrado no texto (“{{ teor.prazo_texto }}”). {% endif %}Contado do dia seguinte à publicação ({{ publicacao.publicada_em|date:"d/m/Y" }}) em dias úteis, sem fins de semana, feriados nacionais, forenses, do estado{% if local_prazo.uf %} ({{ local_prazo.uf }}){% endif %} e do município{% if local_prazo.municipio %} ({{ local_prazo.municipio }}){% endif %} cadastrados, e sem a suspensão de 20/12 a 20/01. Confira atos do tribunal.</p>
+                    <p class="helptext">{% if teor.prazo_dias and not publicacao.prazo_ia_dias %}Preenchido com o prazo encontrado no texto (“{{ teor.prazo_texto }}”). {% endif %}Contado do dia seguinte à publicação ({{ publicacao.publicada_em|date:"d/m/Y" }}) em dias úteis, sem fins de semana, feriados nacionais, forenses, do estado{% if local_prazo.uf %} ({{ local_prazo.uf }}){% endif %} e do município{% if local_prazo.municipio %} ({{ local_prazo.municipio }}){% endif %} cadastrados{% if local_prazo.estadual and local_prazo.uf == "RJ" %}, o Dia da Justiça, a quarta-feira de Cinzas e a quinta-feira Santa (Lei estadual 10.633/2024){% endif %}{% if local_prazo.tribunal %}, os atos de suspensão do {{ local_prazo.tribunal }} cadastrados em Feriados{% endif %} e sem a suspensão de 20/12 a 20/01.</p>
                     {% if not publicacao.processo %}
                         <p class="helptext">Processo ainda não cadastrado: o prazo e a tarefa podem ser criados agora e vinculados ao processo depois.</p>
                     {% endif %}
@@ -214,8 +231,10 @@
                     </span>
                     <div class="doc-actions">
                         <span class="badge {% if item.status == 'concluida' or item.status == 'concluido' %}badge-success{% elif item.status == 'perdido' or item.status == 'cancelada' %}badge-danger{% else %}badge-warning{% endif %}">{{ item.get_status_display }}</span>
-                        {% if item.tipo == "tarefa" and perms.juridico.change_tarefa %}<a class="text-link" href="{% url 'record-edit' module='tarefas' pk=item.pk %}">Editar</a>{% endif %}
-                        {% if item.tipo == "prazo" and perms.juridico.change_prazo %}<a class="text-link" href="{% url 'record-edit' module='prazos' pk=item.pk %}">Editar</a>{% endif %}
+                        {% if item.tipo == "tarefa" and perms.juridico.change_tarefa %}<a class="text-link" href="{% url 'record-edit' module='tarefas' pk=item.pk %}?next={{ request.get_full_path|urlencode }}">Editar</a>{% endif %}
+                        {% if item.tipo == "tarefa" and perms.juridico.delete_tarefa %}<a class="text-link text-danger" href="{% url 'record-delete' module='tarefas' pk=item.pk %}?next={{ request.get_full_path|urlencode }}">Excluir</a>{% endif %}
+                        {% if item.tipo == "prazo" and perms.juridico.change_prazo %}<a class="text-link" href="{% url 'record-edit' module='prazos' pk=item.pk %}?next={{ request.get_full_path|urlencode }}">Editar</a>{% endif %}
+                        {% if item.tipo == "prazo" and perms.juridico.delete_prazo %}<a class="text-link text-danger" href="{% url 'record-delete' module='prazos' pk=item.pk %}?next={{ request.get_full_path|urlencode }}">Excluir</a>{% endif %}
                     </div>
                 </li>
             {% empty %}

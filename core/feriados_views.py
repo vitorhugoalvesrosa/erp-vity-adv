@@ -23,6 +23,8 @@ ROTULOS = {
     "forense": "Forense",
     "estadual": "Estadual",
     "municipal": "Municipal",
+    "tribunal": "Ato do tribunal",
+    "prorrogacao": "Prorrogação",
 }
 DIAS = ("segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo")
 
@@ -46,7 +48,11 @@ def _filtros(request):
     uf = uf if uf in dict(UFS) else ""
     municipio = " ".join((request.GET.get("municipio") or "").split())[:120]
     federal = request.GET.get("federal") == "1"
-    return _ano(request.GET.get("ano")), regras.Local(uf=uf, municipio=municipio if uf else "", federal=federal)
+    estadual = request.GET.get("estadual") == "1" and bool(uf) and not federal
+    local = regras.Local(uf=uf, municipio=municipio if uf else "", federal=federal, estadual=estadual)
+    if estadual:
+        local.tribunal = "TJDFT" if uf == "DF" else f"TJ{uf}"
+    return _ano(request.GET.get("ano")), local
 
 
 @login_required
@@ -54,7 +60,7 @@ def calendario(request):
     _require(request, "juridico.view_feriadocadastrado")
     ano, local = _filtros(request)
     datas = regras.feriados_do_ano(ano, local)
-    lista = sorted(datas.values(), key=lambda f: f.data)
+    lista = sorted(list(datas.values()) + list(regras.prorrogacoes(ano, local).values()), key=lambda f: f.data)
     if relatorios.formato_pedido(request):
         return relatorios.exportar(
             request,
@@ -62,7 +68,8 @@ def calendario(request):
             [("Data", "date"), ("Dia", "text"), ("Feriado", "text"), ("Abrangência", "text"), ("Lei / fundamento", "text")],
             [[f.data, DIAS[f.data.weekday()], f.nome, ROTULOS.get(f.abrangencia, f.abrangencia), f.fundamento] for f in lista],
             filtros=relatorios.filtros_usados(
-                ("UF", local.uf), ("Município", local.municipio), ("Justiça Federal", "sim" if local.federal else "")
+                ("UF", local.uf), ("Município", local.municipio), ("Justiça Federal", "sim" if local.federal else ""),
+                ("Justiça estadual", local.tribunal if local.estadual else ""),
             ),
         )
     municipios = sorted(
