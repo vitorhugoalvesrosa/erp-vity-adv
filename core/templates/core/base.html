@@ -116,6 +116,11 @@
                             <svg class="nav-icon" aria-hidden="true"><use href="#icon-calendar"></use></svg> Agenda
                         </a>
                     {% endif %}
+                    {% if perms.juridico.view_feriadocadastrado %}
+                        <a class="nav-link {% if active_module == 'feriados' %}is-active{% endif %}" href="{% url 'feriados' %}">
+                            <svg class="nav-icon" aria-hidden="true"><use href="#icon-calendar"></use></svg> Feriados
+                        </a>
+                    {% endif %}
                     {% if perms.juridico.view_audiencia %}
                         <a class="nav-link {% if active_module == 'audiencias' %}is-active{% endif %}" href="{% url 'record-list' module='audiencias' %}">
                             <svg class="nav-icon" aria-hidden="true"><use href="#icon-gavel"></use></svg> Audiências
