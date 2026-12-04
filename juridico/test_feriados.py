@@ -170,7 +170,7 @@ class RitosTests(TestCase):
         contagem, local = contar_da_publicacao(self.pub(), 5)
         # Disponibilizada qui 16/04; publicada sex 17/04; começa seg 20/04; 21/04 e 23/04 (RJ) não contam.
         self.assertFalse(contagem.penal)
-        self.assertEqual((contagem.inicio, contagem.vencimento), (date(2026, 4, 20), date(2026, 4, 28)))
+        self.assertEqual((contagem.inicio, contagem.vencimento), (date(2026, 4, 20), date(2026, 4, 29)))  # 24/04/2026 suspenso no TJRJ
         texto = descrever_contagem(local, contagem)
         self.assertIn("Disponibilizada em 16/04/2026", texto)
         self.assertIn("começa em 20/04/2026", texto)
@@ -182,7 +182,7 @@ class RitosTests(TestCase):
         contagem, _ = contar_da_publicacao(self.pub(area="criminal"), 5)
         # Começa seg 20/04 (1º dia útil após a publicação) e corre em dias corridos: 20 a 24/04.
         self.assertTrue(contagem.penal)
-        self.assertEqual((contagem.inicio, contagem.vencimento), (date(2026, 4, 20), date(2026, 4, 24)))
+        self.assertEqual((contagem.inicio, contagem.vencimento), (date(2026, 4, 20), date(2026, 4, 27)))  # 24/04/2026 suspenso no TJRJ
         calendario = Calendario(Local(uf="RJ"))
         # 6 dias terminam no sábado 25/04: vence na segunda 27/04 (CPP art. 798, § 3º).
         seis = contar_prazo(calendario, date(2026, 4, 17), 6, penal=True)
@@ -215,5 +215,5 @@ class RitosTests(TestCase):
         form = PublicacaoForm(data={**base, "disponibilizada_em": "2026-04-22"})
         self.assertTrue(form.is_valid(), form.errors)
         # Disponibilizada qua 22/04; 23/04 é São Jorge no RJ: publicada sex 24/04.
-        self.assertEqual(form.save().publicada_em, date(2026, 4, 24))
+        self.assertEqual(form.save().publicada_em, date(2026, 4, 27))  # 24/04/2026 suspenso no TJRJ
         self.assertFalse(PublicacaoForm(data=base).is_valid())
