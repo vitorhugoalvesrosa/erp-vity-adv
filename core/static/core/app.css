@@ -7599,3 +7599,56 @@ a.pub-chip {
     margin-top: 2px;
     font-size: 13px;
 }
+
+/* Publicação: Análise da IA no fim da página, na horizontal (resumo | providência e prazo | ações) */
+.ai-horizontal {
+    margin-top: 16px;
+}
+
+.ai-horizontal .ai-panel-body {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) auto;
+    gap: 16px 28px;
+    align-items: start;
+}
+
+.ai-horizontal .ai-panel-body > .empty-state,
+.ai-horizontal .ai-panel-body > .muted {
+    grid-column: 1 / 3;
+    margin: 0;
+}
+
+.ai-horizontal .ai-col-dados .kv-list {
+    margin-top: 0;
+}
+
+.ai-horizontal .ai-actions {
+    flex-direction: column;
+    align-items: stretch;
+    margin-top: 0;
+}
+
+.ai-horizontal .ai-actions .button {
+    width: 100%;
+    justify-content: center;
+}
+
+@media (max-width: 1000px) {
+    .ai-horizontal .ai-panel-body {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .ai-horizontal .ai-panel-body > .empty-state,
+    .ai-horizontal .ai-panel-body > .muted {
+        grid-column: auto;
+    }
+
+    .ai-horizontal .ai-actions {
+        flex-direction: row;
+        flex-wrap: wrap;
+    }
+
+    .ai-horizontal .ai-actions .button {
+        width: auto;
+    }
+}
