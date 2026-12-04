@@ -29,6 +29,7 @@ from crm.models import Conta, Proposta
 from financeiro.models import CategoriaFinanceira, ComissaoParceiro, TaxaCartao, Contrato, ContaPagar, ContaReceber, Lancamento, PedidoVenda
 from juridico.models import (
     Advogado,
+    FeriadoCadastrado,
     Atendimento,
     ColunaKanban,
     Audiencia,
@@ -74,6 +75,7 @@ from .forms import (
     TarefaForm,
     TaxaCartaoForm,
     TimesheetForm,
+    FeriadoCadastradoForm,
 )
 from .models import ArtigoAjuda, CompanyProfile
 from .relatorios import Relatorio, limite_de_linhas, resposta_relatorio
@@ -293,6 +295,24 @@ MODULES = {
         ],
         "search": ("assunto", "relato", "cliente__nome", "cliente__documento"),
         "select_related": ("cliente", "responsavel"),
+    },
+    "feriados": {
+        "title": "Feriados cadastrados",
+        "singular": "feriado",
+        "app": "juridico",
+        "model": FeriadoCadastrado,
+        "form": FeriadoCadastradoForm,
+        "columns": [
+            ("nome", "Nome", "text"),
+            ("municipio", "Município / comarca", "text"),
+            ("uf", "UF", "text"),
+            ("repeticao", "Repete", "choice"),
+            ("data", "Data", "date"),
+            ("fundamento", "Lei / ato", "text"),
+            ("ativo", "Ativo", "boolean"),
+        ],
+        "search": ("nome", "municipio", "uf", "fundamento"),
+        "select_related": (),
     },
     "timesheets": {
         "title": "Timesheet",

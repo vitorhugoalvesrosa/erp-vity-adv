@@ -135,13 +135,15 @@ class FilaDePublicacoesTests(Base):
 class PrazoDaPublicacaoTests(Base):
     def test_dias_uteis_pulam_fim_de_semana(self):
         self.assertEqual(somar_dias_uteis(date(2026, 11, 27), 1), date(2026, 11, 30))
-        self.assertEqual(somar_dias_uteis(date(2026, 11, 30), 15), date(2026, 12, 21))
+        # 14 dias até 18/12; suspensão do CPC art. 220 de 20/12 a 20/01; o 15º é 21/01/2027.
+        self.assertEqual(somar_dias_uteis(date(2026, 11, 30), 15), date(2027, 1, 21))
+        self.assertEqual(somar_dias_uteis(date(2026, 11, 2), 15), date(2026, 11, 24))
 
     def test_adicionar_prazo_sugerido_sem_concluir(self):
         pub = self.pub(publicada_em=date(2026, 11, 30), prazo_ia_dias=15)
         self.client.post(reverse("publicacao-tratar", args=[pub.pk]), {"acao": "criar_prazo", "dias": "15"})
         prazo = Prazo.objects.get(publicacao=pub)
-        self.assertEqual((prazo.processo, prazo.data_vencimento), (self.processo, date(2026, 12, 21)))
+        self.assertEqual((prazo.processo, prazo.data_vencimento), (self.processo, date(2027, 1, 21)))
         pub.refresh_from_db()
         self.assertFalse(pub.processada)  # só fica tratada quando concluir
 

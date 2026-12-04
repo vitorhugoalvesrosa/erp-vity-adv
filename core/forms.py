@@ -17,6 +17,7 @@ from financeiro.models import (
 )
 from juridico.models import (
     ColunaKanban,
+    FeriadoCadastrado,
     UFS,
     Advogado,
     ModeloDocumento,
@@ -551,6 +552,12 @@ class AtendimentoForm(ERPModelForm):
     class Meta:
         model = Atendimento
         fields = ("cliente", "assunto", "data", "canal", "responsavel", "processo", "status", "relato")
+
+
+class FeriadoCadastradoForm(ERPModelForm):
+    class Meta:
+        model = FeriadoCadastrado
+        fields = ("nome", "uf", "municipio", "repeticao", "data", "dias_apos_pascoa", "fundamento", "ativo")
 
 
 class TimesheetForm(ERPModelForm):

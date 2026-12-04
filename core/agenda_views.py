@@ -18,6 +18,15 @@ from juridico.models import Audiencia, Prazo, Tarefa
 from .relatorios import Relatorio, limite_de_linhas, resposta_relatorio
 
 VISOES = (("lista", "Lista"), ("dia", "Dia"), ("semana", "Semana"), ("mes", "Mês"))
+VISAO_EQUIPE = ("equipe", "Equipe")
+# Situação de cada tarefa/prazo no acompanhamento da equipe.
+SITUACOES = (
+    ("atrasado", "Atrasado"),
+    ("fazendo", "Fazendo"),
+    ("a_fazer", "A fazer"),
+    ("feito", "Feito"),
+    ("perdido", "Prazo perdido"),
+)
 PROXIMOS_DIAS = 30
 DIAS_SEMANA = ("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")
 MESES = (
@@ -158,6 +167,87 @@ def _em_atraso(user, pode, somente_meus, hoje):
     return total
 
 
+TIPOS_ROTULO = (("audiencias", "Audiências"), ("prazos", "Prazos"), ("tarefas", "Tarefas"))
+
+
+def e_gestor(user):
+    """Administradores e gerentes acompanham as tarefas de toda a equipe."""
+    return user.is_superuser or user.has_perm("auth.change_user")
+
+
+def _situacao_tarefa(tarefa, hoje):
+    if tarefa.status == Tarefa.Status.CONCLUIDA:
+        return "feito"
+    if tarefa.vencimento and tarefa.vencimento < hoje:
+        return "atrasado"
+    return "fazendo" if tarefa.status == Tarefa.Status.EM_ANDAMENTO else "a_fazer"
+
+
+def _situacao_prazo(prazo, hoje):
+    if prazo.status == Prazo.Status.CONCLUIDO:
+        return "feito"
+    if prazo.status == Prazo.Status.PERDIDO:
+        return "perdido"
+    return "atrasado" if prazo.data_vencimento < hoje else "a_fazer"
+
+
+def _equipe(pode, tipos, referencia, responsavel_id, situacao, hoje):
+    """Tarefas e prazos de todos no mês, mais os atrasados e as tarefas sem data ainda em aberto."""
+    inicio = referencia.replace(day=1)
+    fim = referencia.replace(day=calendar.monthrange(referencia.year, referencia.month)[1])
+    itens = []
+    if pode["tarefas"] and "tarefas" in tipos:
+        abertas = [Tarefa.Status.PENDENTE, Tarefa.Status.EM_ANDAMENTO]
+        qs = Tarefa.objects.select_related("processo", "responsavel").exclude(status=Tarefa.Status.CANCELADA).filter(
+            Q(vencimento__range=(inicio, fim))
+            | Q(status__in=abertas, vencimento__lt=inicio)
+            | Q(status__in=abertas, vencimento__isnull=True)
+        )
+        if responsavel_id:
+            qs = qs.filter(responsavel_id=responsavel_id)
+        for t in qs:
+            itens.append({
+                "tipo": "tarefa", "rotulo": "Tarefa", "pk": t.pk, "titulo": t.titulo, "data": t.vencimento,
+                "detalhe": t.processo.numero_cnj if t.processo_id else "", "responsavel": t.responsavel,
+                "situacao": _situacao_tarefa(t, hoje), "prioridade": t.get_prioridade_display(),
+                "concluido_em": t.concluida_em,
+                "url": reverse("record-edit", kwargs={"module": "tarefas", "pk": t.pk}),
+            })
+    if pode["prazos"] and "prazos" in tipos:
+        qs = Prazo.objects.select_related("processo", "responsavel").filter(
+            Q(data_vencimento__range=(inicio, fim)) | Q(status=Prazo.Status.ABERTO, data_vencimento__lt=inicio)
+        )
+        if responsavel_id:
+            qs = qs.filter(responsavel_id=responsavel_id)
+        for p in qs:
+            itens.append({
+                "tipo": "prazo", "rotulo": "Prazo", "pk": p.pk, "titulo": p.titulo, "data": p.data_vencimento,
+                "detalhe": p.processo.numero_cnj if p.processo_id else "", "responsavel": p.responsavel,
+                "situacao": _situacao_prazo(p, hoje), "prioridade": "", "concluido_em": None,
+                "url": reverse("record-edit", kwargs={"module": "prazos", "pk": p.pk}),
+            })
+
+    rotulos = dict(SITUACOES)
+    resumo = {}
+    for item in itens:
+        item["situacao_rotulo"] = rotulos[item["situacao"]]
+        pessoa = item["responsavel"]
+        linha = resumo.setdefault(pessoa.pk, {"pessoa": pessoa, "total": 0, **{c: 0 for c, _ in SITUACOES}})
+        linha[item["situacao"]] += 1
+        linha["total"] += 1
+    ordem = {c: i for i, (c, _) in enumerate(SITUACOES)}
+    if situacao:
+        itens = [i for i in itens if i["situacao"] == situacao]
+    itens.sort(key=lambda i: (ordem[i["situacao"]], i["data"] or date.max, i["titulo"]))
+    pessoas = sorted(
+        resumo.values(),
+        key=lambda l: (-l["atrasado"], (l["pessoa"].get_full_name() or l["pessoa"].get_username()).lower()),
+    )
+    totais = {c: sum(l[c] for l in pessoas) for c, _ in SITUACOES}
+    totais["total"] = sum(l["total"] for l in pessoas)
+    return {"itens": itens, "pessoas": pessoas, "totais": totais, "inicio": inicio, "fim": fim}
+
+
 @login_required
 def agenda(request):
     user = request.user
@@ -168,7 +258,9 @@ def agenda(request):
     }
     if not any(pode.values()):
         raise PermissionDenied
-    visao = request.GET.get("visao") if request.GET.get("visao") in dict(VISOES) else "semana"
+    gestor = e_gestor(user)
+    visoes = VISOES + ((VISAO_EQUIPE,) if gestor and (pode["tarefas"] or pode["prazos"]) else ())
+    visao = request.GET.get("visao") if request.GET.get("visao") in dict(visoes) else "semana"
     busca = (request.GET.get("q") or "").strip()[:100]
     hoje = timezone.localdate()
     try:
@@ -177,6 +269,8 @@ def agenda(request):
         referencia = hoje
     somente_meus = request.GET.get("meus") == "1"
     tipos = [t for t in request.GET.getlist("tipo") if t in pode] or [t for t, ok in pode.items() if ok]
+    if visao == "equipe":
+        return _agenda_equipe(request, pode, visoes, referencia, hoje)
     inicio, fim = _periodo("semana" if visao == "lista" else visao, referencia)
     pendencias = _pendencias(user, pode, tipos, somente_meus, busca, hoje) if visao == "lista" else []
 
@@ -261,7 +355,7 @@ def agenda(request):
             },
             "pode_quadro": pode["tarefas"],
             "visao": visao,
-            "visoes": VISOES,
+            "visoes": visoes,
             "referencia": referencia,
             "titulo_periodo": titulo,
             "dias": dias,
@@ -284,6 +378,72 @@ def agenda(request):
                 )
                 if user.has_perm(perm)
             ],
+        },
+    )
+
+
+def _agenda_equipe(request, pode, visoes, referencia, hoje):
+    from django.contrib.auth import get_user_model
+
+    tipos_equipe = [t for t in request.GET.getlist("tipo") if t in ("tarefas", "prazos") and pode[t]]
+    tipos_equipe = tipos_equipe or [t for t in ("tarefas", "prazos") if pode[t]]
+    responsavel = request.GET.get("responsavel", "")
+    responsavel_id = int(responsavel) if responsavel.isdigit() else None
+    situacao = request.GET.get("situacao", "")
+    situacao = situacao if situacao in dict(SITUACOES) else ""
+    dados = _equipe(pode, tipos_equipe, referencia, responsavel_id, situacao, hoje)
+    titulo = f"Equipe · {MESES[referencia.month - 1]} de {referencia.year}"
+    usuarios = get_user_model().objects.filter(is_active=True).order_by("first_name", "username")
+
+    def nome(pessoa):
+        return (pessoa.get_full_name() or pessoa.get_username()) if pessoa else ""
+
+    if relatorios.formato_pedido(request):
+        escolhido = next((u for u in usuarios if u.pk == responsavel_id), None)
+        return relatorios.exportar(
+            request,
+            f"Agenda - {titulo}",
+            [("Responsável", "text"), ("Situação", "text"), ("Tipo", "text"), ("Título", "text"),
+             ("Vencimento", "date"), ("Processo", "text"), ("Prioridade", "text"), ("Concluída em", "datetime")],
+            [
+                [nome(i["responsavel"]), i["situacao_rotulo"], i["rotulo"], i["titulo"], i["data"], i["detalhe"],
+                 i["prioridade"], i["concluido_em"]]
+                for i in dados["itens"]
+            ],
+            filtros=relatorios.filtros_usados(
+                ("Tipos", ", ".join(dict(TIPOS_ROTULO)[t] for t in tipos_equipe)),
+                ("Responsável", nome(escolhido)),
+                ("Situação", dict(SITUACOES).get(situacao, "")),
+            ),
+        )
+    anterior, proximo = _navegacao("mes", referencia)
+    return render(
+        request,
+        "core/agenda.html",
+        {
+            "page_title": "Agenda da equipe",
+            "active_module": "agenda",
+            "visao": "equipe",
+            "visoes": visoes,
+            "titulo_periodo": titulo,
+            "referencia": referencia,
+            "anterior": anterior,
+            "proximo": proximo,
+            "hoje": hoje,
+            "tipos": tipos_equipe,
+            "pode": {**pode, "audiencias": False},
+            "equipe": dados,
+            "situacoes": SITUACOES,
+            "situacao": situacao,
+            "responsavel": responsavel_id,
+            "usuarios": usuarios,
+            "voltar": request.get_full_path(),
+            "pode_concluir": {
+                "prazo": request.user.has_perm("juridico.change_prazo"),
+                "tarefa": request.user.has_perm("juridico.change_tarefa"),
+            },
+            "pode_quadro": pode["tarefas"],
+            "links_novos": [],
         },
     )
 
