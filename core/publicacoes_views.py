@@ -69,24 +69,23 @@ def kpis():
 
 
 def vencimento_da_publicacao(publicacao, dias):
-    """(vencimento, local, feriados pulados) contando dias úteis do dia seguinte à publicação."""
-    from juridico.feriados import Calendario, local_da_publicacao
+    """(vencimento, local, contagem): CPC em dias úteis ou CPP em dias corridos, conforme o processo."""
+    from juridico.feriados import contar_da_publicacao
 
-    local = local_da_publicacao(publicacao)
-    vencimento, pulados = Calendario(local).somar(publicacao.publicada_em, dias)
-    return vencimento, local, pulados
+    contagem, local = contar_da_publicacao(publicacao, dias)
+    return contagem.vencimento, local, contagem
 
 
 def criar_prazo(publicacao, dias, responsavel):
-    """Prazo em dias úteis contados do dia seguinte à publicação, com os feriados do local do processo."""
+    """Prazo contado a partir da publicação, com os feriados do local do processo."""
     from juridico.feriados import descrever_contagem
 
-    vencimento, local, pulados = vencimento_da_publicacao(publicacao, dias)
+    vencimento, local, contagem = vencimento_da_publicacao(publicacao, dias)
     titulo = publicacao.providencia_ia or f"Prazo de {dias} dias — {publicacao.tipo_comunicacao or publicacao.titulo}"
     observacoes = (
         f"Criado a partir da publicação de {publicacao.publicada_em:%d/%m/%Y} ({publicacao.tribunal}"
         f"{' · ' + publicacao.orgao if publicacao.orgao else ''}). "
-        + descrever_contagem(local, dias, vencimento, pulados)
+        + descrever_contagem(local, contagem)
     )
     if publicacao.prazo_ia_fundamento:
         observacoes += f"\nFundamento sugerido: {publicacao.prazo_ia_fundamento}"
@@ -250,10 +249,13 @@ def aplicar_prazo(request, publicacao):
             "nada foi criado. Para mudar, use Editar.",
         )
         return repetido
+    from juridico.feriados import e_penal
+
     prazo = criar_prazo(publicacao, dias, request.user)
     messages.success(
         request,
-        f"Prazo de {dias} dias úteis criado, vencendo em {prazo.data_vencimento:%d/%m/%Y}. "
+        f"Prazo de {dias} dias {'corridos (processo penal)' if e_penal(publicacao) else 'úteis'} criado, "
+        f"vencendo em {prazo.data_vencimento:%d/%m/%Y}. "
         "Quando terminar de tratar, conclua a publicação.",
     )
     return prazo
@@ -283,8 +285,8 @@ def _texto_contagem(publicacao):
     dias = publicacao.prazo_ia_dias or teor["prazo_dias"]
     if not dias:
         return "Sem prazo identificado na publicação: informe o vencimento."
-    vencimento, local, pulados = vencimento_da_publicacao(publicacao, dias)
-    return descrever_contagem(local, dias, vencimento, pulados)
+    _, local, contagem = vencimento_da_publicacao(publicacao, dias)
+    return descrever_contagem(local, contagem)
 
 
 def _iniciais(publicacao, tipo, usuario):

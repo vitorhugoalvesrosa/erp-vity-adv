@@ -1,6 +1,5 @@
 """Recursos de IA do módulo jurídico."""
 
-from datetime import timedelta
 
 from django.utils import timezone
 
@@ -105,10 +104,15 @@ def analisar_publicacao(publicacao, user=None):
 
 
 def criar_tarefa_sugerida(publicacao, responsavel):
-    """Cria a tarefa sugerida pela IA. O vencimento é uma estimativa em dias corridos."""
+    """Cria a tarefa sugerida pela IA, com o vencimento contado pelo CPC (dias úteis) ou CPP (dias corridos)."""
+    from .feriados import contar_da_publicacao, descrever_contagem
+
     vencimento = None
+    contagem_texto = ""
     if publicacao.prazo_ia_dias:
-        vencimento = publicacao.publicada_em + timedelta(days=publicacao.prazo_ia_dias)
+        contagem, local = contar_da_publicacao(publicacao, publicacao.prazo_ia_dias)
+        vencimento = contagem.vencimento
+        contagem_texto = descrever_contagem(local, contagem)
     descricao = (
         f"Sugerida pela IA a partir da publicação “{publicacao.titulo}” "
         f"({publicacao.publicada_em:%d/%m/%Y}).\n\n{publicacao.resumo_ia}"
@@ -117,8 +121,7 @@ def criar_tarefa_sugerida(publicacao, responsavel):
         descricao += (
             f"\n\nPrazo sugerido: {publicacao.prazo_ia_dias} dia(s)"
             f"{' — ' + publicacao.prazo_ia_fundamento if publicacao.prazo_ia_fundamento else ''}. "
-            "O vencimento foi estimado em dias corridos: confira a contagem em dias úteis, "
-            "feriados e suspensões antes de confiar nele."
+            + contagem_texto
         )
     return Tarefa.objects.create(
         processo=publicacao.processo,
